@@ -6,7 +6,7 @@
 
 ```text
 obsidian-workbench-go/
-├── go.mod                        # Go 1.23+，零第三方依赖
+├── go.mod                        # Go 1.27+，零第三方依赖
 ├── Makefile                      # make wasm / make cli / make test
 ├── internal/
 │   ├── rag/                      # Omnisearch 查询解析 + 倒排索引加权 BM25 (3x/2x/1x) + RRF 融合
@@ -23,7 +23,7 @@ obsidian-workbench-go/
     └── main.js                   # ~115 行极薄懒加载宿主胶水（不用就不初始化 WASM）
 ```
 
-## 构建与运行（需本机安装 Go 1.23+）
+## 构建与运行（需本机安装 Go 1.27+）
 
 ```bash
 # 1. 运行全部 Go 单元测试（含竞态检测）

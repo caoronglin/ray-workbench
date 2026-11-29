@@ -30,6 +30,8 @@ jobs:
           PKG_VER=$(node -p "require('./package.json').version")
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          plugin_zip="obsidian-workbench-${TAG}-plugin.zip"
+          echo "plugin_zip=${plugin_zip}" >> "$GITHUB_OUTPUT"
           if [ "$VER" != "$MAN_VER" ] || [ "$VER" != "$PKG_VER" ]; then
             echo "Version mismatch: tag=$VER manifest=$MAN_VER package=$PKG_VER"
             exit 1
@@ -45,9 +47,10 @@ jobs:
           node-version: "26"
           cache: "pnpm"
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
-          go-version: "1.23"
+          go-version: "1.27"
+          cache-dependency-path: go-engine/go.mod
 
       - name: Run full verification & build minified plugin
         run: |
@@ -63,19 +66,34 @@ jobs:
           go test -v -race ./...
           make wasm
           mkdir -p ../release-assets
-          GOOS=linux   GOARCH=amd64 go build -ldflags="-s -w" -o ../release-assets/workbenchd-linux-amd64 ./cmd/workbenchd
-          GOOS=linux   GOARCH=arm64 go build -ldflags="-s -w" -o ../release-assets/workbenchd-linux-arm64 ./cmd/workbenchd
-          GOOS=darwin  GOARCH=amd64 go build -ldflags="-s -w" -o ../release-assets/workbenchd-darwin-amd64 ./cmd/workbenchd
-          GOOS=darwin  GOARCH=arm64 go build -ldflags="-s -w" -o ../release-assets/workbenchd-darwin-arm64 ./cmd/workbenchd
-          GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../release-assets/workbenchd-windows-amd64.exe ./cmd/workbenchd
+          build_cli() {
+            local os="$1" arch="$2" output="$3"
+            GOOS="$os" GOARCH="$arch" go build \
+              -ldflags="-s -w" -o "../release-assets/$output" ./cmd/workbenchd
+          }
+          build_cli linux amd64 workbenchd-linux-amd64
+          build_cli linux arm64 workbenchd-linux-arm64
+          build_cli darwin amd64 workbenchd-darwin-amd64
+          build_cli darwin arm64 workbenchd-darwin-arm64
+          build_cli windows amd64 workbenchd-windows-amd64.exe
 
       - name: Assemble Obsidian Community Plugin & BRAT assets
         run: |
           mkdir -p release-assets/obsidian-workbench
-          cp main.js manifest.json styles.css versions.json workbench.wasm wasm_exec.js release-assets/obsidian-workbench/
-          cp main.js manifest.json styles.css versions.json workbench.wasm wasm_exec.js release-assets/
-          (cd release-assets && zip -r "obsidian-workbench-${{ steps.ver.outputs.tag }}-plugin.zip" obsidian-workbench)
-          (cd release-assets && sha256sum main.js manifest.json styles.css workbench.wasm wasm_exec.js "obsidian-workbench-${{ steps.ver.outputs.tag }}-plugin.zip" workbenchd-* > SHA256SUMS.txt)
+          cp main.js manifest.json styles.css versions.json \
+            workbench.wasm wasm_exec.js release-assets/obsidian-workbench/
+          cp main.js manifest.json styles.css versions.json \
+            workbench.wasm wasm_exec.js release-assets/
+          zip_name="obsidian-workbench-${{ steps.ver.outputs.tag }}-plugin.zip"
+          (
+            cd release-assets
+            zip -r "$zip_name" obsidian-workbench
+          )
+          (
+            cd release-assets
+            sha256sum main.js manifest.json styles.css workbench.wasm \
+              wasm_exec.js "$zip_name" workbenchd-* > SHA256SUMS.txt
+          )
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -90,7 +108,7 @@ jobs:
             release-assets/versions.json
             release-assets/workbench.wasm
             release-assets/wasm_exec.js
-            release-assets/obsidian-workbench-${{ steps.ver.outputs.tag }}-plugin.zip
+            release-assets/${{ steps.ver.outputs.plugin_zip }}
             release-assets/workbenchd-linux-amd64
             release-assets/workbenchd-linux-arm64
             release-assets/workbenchd-darwin-amd64
