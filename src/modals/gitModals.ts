@@ -1,12 +1,10 @@
+// @ts-nocheck
 "use strict";
 
 import { Modal, Notice, Setting, type App } from "obsidian";
 import type { GitService } from "../services/gitService";
 
 // ── BranchModal ──
-// @ts-nocheck -- 批2机械迁移: 类型化排入队列
-
-
 class BranchModal extends Modal {
   constructor(app, onCreate) {
     super(app);
@@ -62,9 +60,6 @@ export {
 };
 
 // ── DiffModal ──
-// @ts-nocheck -- 批2机械迁移: 类型化排入队列
-
-
 /**
  * Git Diff 语法高亮查看弹窗（按行安全渲染，零 innerHTML）。
  */
@@ -102,9 +97,6 @@ export {
 };
 
 // ── RemoteModal ──
-// @ts-nocheck -- 批2机械迁移: 类型化排入队列
-
-
 /**
  * Git 远程仓库配置向导弹窗（查看/添加/修改/删除远程 URL + 绑定上游推送）。
  */

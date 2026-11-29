@@ -159,6 +159,8 @@ export async function collectWorkbenchData(app: App, settings: StatsSettings): P
     focusDistribution,
     pendingTasks: pendingTasks.slice(0, 14)
   };
+  _vaultStatsCache = { fingerprint: fp, ts: nowMs, data: result };
+  return result;
 }
 
 /** 勾选/取消一行任务（原地改行，保持缩进）。 */

@@ -1,6 +1,6 @@
 "use strict";
 
-import { ItemView, Notice, normalizePath, setIcon, type App, type TFile } from "obsidian";
+import { ItemView, Notice, normalizePath, setIcon, type TFile } from "obsidian";
 import { VIEW_TYPE_WORKBENCH } from "../constants";
 import { formatDate, getGreeting } from "../utils";
 import { collectWorkbenchData, toggleTaskInFile } from "../services/vaultStats";
@@ -10,8 +10,7 @@ import { buildHeatmap } from "../services/heatmapService";
 import { wallpaperUrl, getQuote, quoteSnapshot, getWeather, weatherSnapshot } from "../services/dashboardWidgets";
 import { listBases, createBase } from "../services/baseService";
 import { tagStats, attachmentStats, writingStats } from "../services/statsService";
-import { AttachmentPreviewModal } from "../modals/attachmentPreviewModal";
-import { ATTACHMENT_EXTS, planOrganize, applyOrganize } from "../services/attachmentService";
+import { ATTACHMENT_EXTS } from "../services/attachmentService";
 import { loadGoalTree, goalProgress } from "../services/goalService";
 
 /**
@@ -142,7 +141,7 @@ class WorkbenchView extends ItemView {
     let count = 0;
     try {
       count = this.app.vault.getMarkdownFiles().length;
-    } catch (e) {
+    } catch {
       count = 0;
     }
     const key = `${todayKey}|${weeks}|${count}`;
@@ -481,7 +480,7 @@ class WorkbenchView extends ItemView {
       const left = bar.createDiv({ cls: "owb-pomo-info" });
       const phaseLabel = pomo.phase === "work" ? "专注中" : pomo.phase === "break" ? "休息中" : "准备专注";
       const clockEl = left.createSpan({ cls: "owb-pomo-clock", text: pomo.formatRemaining() });
-      const metaEl = left.createSpan({ cls: "owb-muted", text: `${phaseLabel} · 今日 ${stats.sessions} 个 · ${stats.minutes} 分钟` });
+      left.createSpan({ cls: "owb-muted", text: `${phaseLabel} · 今日 ${stats.sessions} 个 · ${stats.minutes} 分钟` });
       const progress = left.createDiv({ cls: "owb-pomo-progress" });
       const fill = progress.createDiv({ cls: "owb-pomo-progress-fill" });
 
@@ -550,9 +549,7 @@ class WorkbenchView extends ItemView {
           if (!f) {
             const dir = tPath.includes("/") ? tPath.slice(0, tPath.lastIndexOf("/")) : "";
             if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
-            f = await this.app.vault.create(tPath, "# 待办任务
-
-");
+            f = await this.app.vault.create(tPath, "# 待办任务\n\n");
           }
           const today = formatDate(new Date(), "YYYY-MM-DD");
           await this.app.vault.process(f, (raw) => `${raw.replace(/\s*$/, "")}\n- [ ] ${val} 📅 ${today}\n`);
@@ -851,7 +848,7 @@ class WorkbenchView extends ItemView {
     let stat: { built: boolean; chunks: number; files?: number; model?: string; stale?: boolean } = { built: false, chunks: 0 };
     try {
       stat = this.plugin.rag.indexStat();
-    } catch (e) {
+    } catch {
       stat = { built: false, chunks: 0 };
     }
     head.createDiv({

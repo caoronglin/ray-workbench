@@ -53,7 +53,7 @@ class LazyWorkbenchSettingTab extends PluginSettingTab {
 }
 
 class ObsidianWorkbenchPlugin extends Plugin {
-  settings!: typeof DEFAULT_SETTINGS & Record<string, any>;
+  declare settings: typeof DEFAULT_SETTINGS & Record<string, unknown>;
   ribbonEls!: Record<string, HTMLElement | undefined>;
   gitStatusEl!: HTMLElement;
   pomoStatusEl!: HTMLElement;
@@ -83,7 +83,7 @@ class ObsidianWorkbenchPlugin extends Plugin {
       gitBinary: this.settings.gitBinary,
       timeoutMs: this.settings.gitTimeoutMs
     });
-    return this._gitService;
+    return this._gitService ?? null;
   }
 
   /** 按需懒加载 PomodoroService */
@@ -307,7 +307,7 @@ class ObsidianWorkbenchPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const saved = await this.loadData();
     this.settings = migrateSettings(deepMergeDefaults(DEFAULT_SETTINGS, saved)) as ObsidianWorkbenchPlugin["settings"];
-    const log = this.settings._migrationLog || [];
+    const log = Array.isArray(this.settings._migrationLog) ? this.settings._migrationLog as string[] : [];
     delete this.settings._migrationLog;
     if (log.length) {
       await this.saveData(this.settings);
@@ -879,7 +879,7 @@ class ObsidianWorkbenchPlugin extends Plugin {
   async buildRagIndex(): Promise<void> {
     if (!this.isFeatureEnabled("ragSearch")) return;
     try {
-      const stat: any = await this.rag.buildIndex(this.app, null);
+      const stat: any = await this.rag.buildIndex(this.app, null, {});
       new Notice(`RAG 索引完成：${stat.files} 篇 / ${stat.chunks} 块（更新 ${stat.updated ?? stat.files} 篇，复用 ${stat.skipped ?? 0} 篇）`, 7000);
     } catch (err) {
       new Notice("索引构建失败：" + (err as Error)?.message, 8000);
@@ -950,4 +950,4 @@ class ObsidianWorkbenchPlugin extends Plugin {
   }
 }
 
-export = ObsidianWorkbenchPlugin;
+export default ObsidianWorkbenchPlugin;

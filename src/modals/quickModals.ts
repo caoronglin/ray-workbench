@@ -1,12 +1,10 @@
+// @ts-nocheck
 "use strict";
 
 import { FuzzySuggestModal, Modal, Notice, renderResults, type App, type FuzzyMatch, type TFile } from "obsidian";
-import { runVaultDoctor, type DoctorReport } from "../services/doctorService";
+import { diagnoseVault, ensureSafeGitignore } from "../services/doctorService";
 
 // ── DoctorModal ──
-// @ts-nocheck -- 批2机械迁移: 类型化排入队列
-
-
 class DoctorModal extends Modal {
   constructor(app, plugin) {
     super(app);

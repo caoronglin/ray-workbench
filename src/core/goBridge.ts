@@ -95,7 +95,7 @@ export async function loadGoWasm(app: App, pluginId = "obsidian-workbench"): Pro
       }
       const execCode = await adapter.read(execPath);
       if (typeof g.Go !== "function") {
-        (0, Function)(execCode)();
+        Function(execCode)();
       }
       const wasmBytes = await adapter.readBinary(wasmPath);
       const go = new g.Go();

@@ -1,7 +1,7 @@
 "use strict";
 
 import { requestUrl } from "obsidian";
-import { formatDate, getBrowserStorage } from "../utils";
+import { getBrowserStorage } from "../utils";
 
 // ── Wallpaper ──
 /**
@@ -77,10 +77,9 @@ interface QuoteRaw {
   category?: string;
 }
 
-interface QuoteQuoteStorageLike {
+interface QuoteStorageLike {
   getItem(k: string): string | null;
   setItem(k: string, v: string): void;
-  removeItem(k: string): void;
 }
 
 interface CacheShape {
@@ -110,7 +109,7 @@ export function quoteSnapshot(storage?: QuoteStorageLike | null): QuoteData | nu
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { data?: QuoteData } | null;
     return parsed && parsed.data && parsed.data.content ? parsed.data : null;
-  } catch (e) {
+  } catch {
     return null;
   }
 }
@@ -122,7 +121,7 @@ export function saveQuoteSnapshot(storage: QuoteStorageLike | null, data: QuoteD
   if (!st) return;
   try {
     st.setItem(STORAGE_KEY, JSON.stringify({ key: todayKey(), at: Date.now(), data }));
-  } catch (e) {
+  } catch {
     /* 存储满/隐私模式：忽略 */
   }
 }
@@ -186,16 +185,15 @@ interface WeatherSettings {
   weatherCity?: string;
 }
 
-interface WeatherWeatherStorageLike {
+interface WeatherStorageLike {
   getItem(k: string): string | null;
   setItem(k: string, v: string): void;
-  removeItem(k: string): void;
 }
 
-let cache: { at: number; key: string; data: WeatherData | null } = { at: 0, key: "", data: null };
+let weatherCache: { at: number; key: string; data: WeatherData | null } = { at: 0, key: "", data: null };
 const TTL = 30 * 60 * 1000;
 
-export const STORAGE_KEY = "owb-weather-cache";
+const WEATHER_STORAGE_KEY = "owb-weather-cache";
 
 function weatherDefaultStorage(): WeatherStorageLike | null {
   return getBrowserStorage();
@@ -217,11 +215,11 @@ export function weatherSnapshot(storage?: WeatherStorageLike | null): WeatherDat
   const st = storage || weatherDefaultStorage();
   if (!st) return null;
   try {
-    const raw = st.getItem(STORAGE_KEY);
+    const raw = st.getItem(WEATHER_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { data?: WeatherData } | null;
     return parsed && parsed.data && typeof parsed.data.temp === "number" ? parsed.data : null;
-  } catch (e) {
+  } catch {
     return null;
   }
 }
@@ -231,8 +229,8 @@ export function saveWeatherSnapshot(storage: WeatherStorageLike | null, data: We
   const st = storage || weatherDefaultStorage();
   if (!st) return;
   try {
-    st.setItem(STORAGE_KEY, JSON.stringify({ at: Date.now(), key: "", data }));
-  } catch (e) {
+    st.setItem(WEATHER_STORAGE_KEY, JSON.stringify({ at: Date.now(), key: "", data }));
+  } catch {
     /* ignore */
   }
 }
@@ -242,7 +240,7 @@ export async function getWeather(settings: WeatherSettings, force?: boolean): Pr
   const city = String((settings && settings.weatherCity) || "").trim();
   if (!key || !city) return { missing: true, city: "", temp: 0, feels: 0, humidity: 0, desc: "", emoji: "", code: "" };
   const cacheKey = key.slice(0, 6) + "|" + city;
-  if (!force && cache.data && cache.key === cacheKey && Date.now() - cache.at < TTL) return cache.data;
+  if (!force && weatherCache.data && weatherCache.key === cacheKey && Date.now() - weatherCache.at < TTL) return weatherCache.data;
 
   try {
     const url =
@@ -268,7 +266,7 @@ export async function getWeather(settings: WeatherSettings, force?: boolean): Pr
       emoji: iconEmoji(w.icon || ""),
       code: w.icon || ""
     };
-    cache = { at: Date.now(), key: cacheKey, data };
+    weatherCache = { at: Date.now(), key: cacheKey, data };
     saveWeatherSnapshot(null, data);
     return data;
   } catch (e) {
