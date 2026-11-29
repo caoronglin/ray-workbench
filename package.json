@@ -1,0 +1,44 @@
+{
+  "name": "obsidian-workbench",
+  "version": "4.5.0",
+  "packageManager": "pnpm@9.15.0",
+  "description": "All-in-one Obsidian Workbench plugin: Git Panel, Dashboard, SM-2 Quiz, Pomodoro, Quick Capture, Quarto PDF/Book Export, Typst & LaTeX/TexLab Academic Typesetting, Execute-Code Runner, SiliconFlow RAG Search & AI Assist",
+  "main": "main.js",
+  "scripts": {
+    "build": "node scripts/esbuild.config.mjs",
+    "build:watch": "node scripts/esbuild.config.mjs --watch",
+    "build:meta": "node scripts/esbuild.config.mjs --meta",
+    "dist": "node scripts/esbuild.config.mjs --minify --dist --check",
+    "test": "node scripts/esbuild.config.mjs && node --import ./tests/ts-loader.mjs --test tests/plugin.test.mjs",
+    "lint": "node scripts/lint-check.mjs",
+    "test:ablation": "node scripts/ablation-test.mjs",
+    "build:check": "node scripts/lint-check.mjs && node scripts/esbuild.config.mjs --check"
+  },
+  "engines": {
+    "node": ">=26.3.0",
+    "pnpm": ">=9.0.0"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "git",
+    "workbench",
+    "pomodoro",
+    "spaced-repetition",
+    "quarto",
+    "typst",
+    "latex",
+    "texlab",
+    "execute-code",
+    "ai"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

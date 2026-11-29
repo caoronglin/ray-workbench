@@ -1,0 +1,2246 @@
+/* Obsidian Workbench Pro — 原生主题变量自适应样式 */
+
+.owb-muted {
+  color: var(--text-muted);
+  font-size: 0.88em;
+}
+
+.owb-empty {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 28px 16px;
+}
+
+.owb-status-bar {
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.owb-status-bar:hover {
+  color: var(--text-accent);
+}
+
+/* ── 通用控件 ── */
+.owb-textarea,
+.owb-input,
+.owb-select {
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 0.92em;
+}
+
+.owb-btn-sm {
+  font-size: 0.78em;
+  padding: 2px 8px;
+  height: auto;
+}
+
+.owb-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.75em;
+  font-weight: 600;
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.owb-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.owb-chip {
+  border-radius: 999px !important;
+  padding: 3px 11px !important;
+  font-size: 0.82em !important;
+  border: 1px solid var(--background-modifier-border) !important;
+  background: var(--background-secondary) !important;
+}
+
+.owb-chip.is-active {
+  border-color: var(--interactive-accent) !important;
+  background: color-mix(in srgb, var(--interactive-accent) 18%, transparent) !important;
+  color: var(--text-accent) !important;
+}
+
+.owb-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* ── 工作台仪表盘 ── */
+.owb-workbench-view {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+}
+
+.owb-hero {
+  padding: 24px 28px;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--interactive-accent) 12%, var(--background-secondary)), var(--background-secondary));
+  margin-bottom: 18px;
+}
+
+.owb-hero h2 {
+  margin: 0 0 6px;
+}
+
+.owb-hero-sub {
+  color: var(--text-muted);
+  font-size: 0.92em;
+}
+
+.owb-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.owb-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.owb-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.owb-card {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+.owb-card-title {
+  font-weight: 600;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.owb-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.owb-list li {
+  margin-bottom: 6px;
+}
+
+.owb-link {
+  cursor: pointer;
+  color: var(--text-accent);
+  text-decoration: none;
+}
+
+.owb-link:hover {
+  text-decoration: underline;
+}
+
+.owb-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.owb-task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.9em;
+}
+
+.owb-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.owb-bar-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.86em;
+  margin-bottom: 4px;
+}
+
+.owb-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.owb-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+  transition: width 0.2s ease;
+}
+
+.owb-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ── Git 侧边栏面板 ── */
+.owb-git-view {
+  padding: 10px 12px 28px;
+  font-size: 0.9em;
+}
+
+.owb-git-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.owb-git-branch-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.owb-git-branch-wrap .owb-select {
+  padding: 4px 6px;
+  font-size: 0.86em;
+}
+
+.owb-git-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.owb-git-meta {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: 0.8em;
+  margin-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.owb-git-commit-box {
+  margin-bottom: 14px;
+}
+
+.owb-git-commit-btns {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.owb-git-commit-btns button {
+  flex: 1;
+  font-size: 0.84em;
+}
+
+.owb-git-section {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.owb-git-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: 0.86em;
+  margin-bottom: 8px;
+}
+
+.owb-git-file-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  border-radius: 4px;
+}
+
+.owb-git-file-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.owb-git-status {
+  font-family: var(--font-monospace);
+  font-size: 0.78em;
+  font-weight: 700;
+  width: 22px;
+  text-align: center;
+  flex: none;
+}
+
+.owb-git-status.st-m { color: var(--color-orange, #d97706); }
+.owb-git-status.st-a,
+.owb-git-status.st-uu { color: var(--color-green, #16a34a); }
+.owb-git-status.st-d { color: var(--color-red, #dc2626); }
+
+.owb-git-filepath {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  font-size: 0.86em;
+}
+
+.owb-git-file-ops {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+
+.owb-git-log-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.84em;
+}
+
+.owb-git-log-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.owb-git-hash {
+  font-family: var(--font-monospace);
+  color: var(--text-accent);
+  flex: none;
+}
+
+.owb-git-subject {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owb-git-time {
+  color: var(--text-muted);
+  font-size: 0.8em;
+  flex: none;
+}
+
+/* ── Diff 弹窗 ── */
+.owb-diff-container {
+  max-height: 62vh;
+  overflow: auto;
+  font-family: var(--font-monospace);
+  font-size: 12.5px;
+  line-height: 1.5;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 8px;
+}
+
+.owb-diff-line {
+  white-space: pre-wrap;
+  word-break: break-all;
+  padding: 0 6px;
+}
+
+.owb-diff-line.is-add { background: rgba(34, 197, 94, 0.16); }
+.owb-diff-line.is-del { background: rgba(239, 68, 68, 0.16); }
+.owb-diff-line.is-hunk { color: var(--text-accent); font-weight: 600; }
+
+/* ── 知识自测视图 ── */
+.owb-quiz-view {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+}
+
+.owb-quiz-picker {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+
+.owb-stat-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.owb-stat {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.owb-stat-label {
+  color: var(--text-muted);
+  font-size: 0.82em;
+  margin-bottom: 4px;
+}
+
+.owb-stat-val {
+  font-size: 1.45em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.owb-quiz-center {
+  text-align: center;
+}
+
+.owb-quiz-opts-row,
+.owb-quiz-btn-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.owb-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+
+.owb-quiz-qhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.owb-quiz-progress {
+  margin-bottom: 16px;
+}
+
+.owb-quiz-stem {
+  font-size: 1.08em;
+  font-weight: 600;
+  margin: 0 0 14px;
+}
+
+.owb-quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.owb-quiz-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 14px !important;
+  height: auto !important;
+  white-space: normal !important;
+  border-radius: 8px !important;
+}
+
+.owb-opt-key {
+  font-weight: 700;
+  min-width: 20px;
+}
+
+.owb-quiz-opt.is-selected {
+  border-color: var(--interactive-accent) !important;
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent) !important;
+}
+
+.owb-quiz-opt.is-correct {
+  border-color: #16a34a !important;
+  background: rgba(34, 197, 94, 0.16) !important;
+}
+
+.owb-quiz-opt.is-wrong {
+  border-color: #dc2626 !important;
+  background: rgba(239, 68, 68, 0.16) !important;
+}
+
+.owb-alert {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 0.9em;
+}
+
+.owb-alert.is-ok { background: rgba(34, 197, 94, 0.14); }
+.owb-alert.is-err { background: rgba(239, 68, 68, 0.14); }
+
+.owb-quiz-score {
+  font-size: 2.8em;
+  font-weight: 700;
+  margin: 8px 0;
+}
+
+/* ── 体检弹窗 ── */
+.owb-doctor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.owb-doctor-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+}
+
+.owb-doctor-msg {
+  flex: 1;
+  font-size: 0.88em;
+}
+
+.owb-doctor-ok {
+  padding: 14px;
+  border-radius: 8px;
+  background: rgba(34, 197, 94, 0.14);
+}
+
+@media (max-width: 820px) {
+  .owb-grid-3,
+  .owb-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .owb-stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ── v3.0 番茄钟、远程配置与冲突处理样式 ── */
+.owb-pomo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.owb-pomo-info {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.owb-pomo-clock {
+  font-family: var(--font-monospace);
+  font-size: 1.35em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.owb-pomo-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.owb-git-conflict-box {
+  margin-bottom: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.owb-git-conflict-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.owb-git-conflict-ops {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.owb-remote-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+
+.owb-remote-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+}
+
+.owb-remote-url {
+  flex: 1;
+  font-family: var(--font-monospace);
+  font-size: 0.82em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ===== v3.1: AI RAG 搜索视图 ===== */
+.owb-rag-view {
+  padding: 14px 16px;
+}
+
+.owb-rag-title {
+  font-size: 1.25em;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.owb-rag-bar {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+
+.owb-rag-input {
+  flex: 1;
+}
+
+.owb-rag-manage {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.owb-rag-progress {
+  margin-bottom: 8px;
+}
+
+.owb-rag-hit {
+  margin-bottom: 10px;
+}
+
+.owb-rag-hit-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.owb-rag-hit-body {
+  font-size: 0.88em;
+  line-height: 1.55;
+  color: var(--text-muted);
+  border-left: 2px solid var(--background-modifier-border);
+  padding-left: 10px;
+  white-space: pre-wrap;
+}
+
+/* ===== v3.1: Jev / Clef 决策弹窗 ===== */
+.owb-jev-modal {
+  max-width: 640px;
+  width: 90vw;
+}
+
+.owb-jev-footer {
+  margin-top: 12px;
+}
+
+.owb-jev-answer {
+  margin: 6px 0;
+}
+
+.owb-jev-raw {
+  max-height: 240px;
+  overflow: auto;
+  font-size: 0.8em;
+  background: var(--background-secondary);
+  border-radius: 6px;
+  padding: 10px;
+}
+
+/* ===== v3.1: 任务中心弹窗 ===== */
+.owb-task-modal {
+  max-width: 560px;
+  width: 88vw;
+}
+
+.owb-task-add {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+
+.owb-task-add input {
+  flex: 1;
+}
+
+.owb-task-group {
+  margin-bottom: 12px;
+}
+
+.owb-task-folder {
+  font-weight: 600;
+  font-size: 0.85em;
+  margin: 8px 0 4px;
+  color: var(--text-muted);
+}
+
+/* ===== v3.2: 附件管理器 ===== */
+.owb-att-modal { max-width: 720px; width: 92vw; }
+.owb-att-head { margin-bottom: 10px; }
+.owb-att-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.owb-att-body { max-height: 56vh; overflow: auto; }
+.owb-att-list { margin-top: 8px; }
+.owb-att-row {
+  display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+  border-radius: 6px; font-size: 0.9em;
+}
+.owb-att-row:hover { background: var(--background-secondary); }
+.owb-att-foot { display: flex; gap: 8px; margin-top: 12px; }
+
+/* ===== v3.2: 图片工具 ===== */
+.owb-img-modal { max-width: 680px; width: 90vw; }
+.owb-img-engine {
+  background: var(--background-secondary); border-radius: 8px;
+  padding: 10px 12px; margin-bottom: 12px;
+}
+.owb-img-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.owb-img-progress { margin: 10px 0; }
+.owb-img-results { margin-top: 12px; max-height: 30vh; overflow: auto; }
+.owb-img-err { color: var(--text-error); }
+.owb-img-drop {
+  outline: 2px dashed var(--interactive-accent);
+  outline-offset: -6px;
+  border-radius: 8px;
+}
+
+/* ===================================================================
+   v3.4 工作台视觉重做
+   设计原则（针对 v3.3「糊成一片灰」的实测问题）：
+   1. 壁纸用「渐变压光」而非平铺半透明，顶部更暗保证标题可读
+   2. 卡片用深色实底 + 高模糊，而不是白色半透明（白玻璃在深色壁纸上必糊）
+   3. 顶部内高光 + 大阴影做层级，卡片不再等重
+   4. 统计条用分隔线而非方框，减少盒子感
+   5. 字体 HONOR Sans，数字 tabular-nums
+   =================================================================== */
+
+.owb-workbench-view {
+  --owb-glass-bg: rgba(18, 20, 26, 0.58);
+  --owb-glass-bg-strong: rgba(14, 16, 21, 0.74);
+  --owb-glass-border: rgba(255, 255, 255, 0.075);
+  --owb-glass-highlight: rgba(255, 255, 255, 0.06);
+  --owb-glass-blur: 22px;
+  --owb-accent: #1677ff;
+  --owb-text: #f2f4f8;
+  --owb-text-dim: rgba(242, 244, 248, 0.62);
+  --owb-radius: 14px;
+  --owb-gap: 12px;
+  --owb-heat-0: rgba(255, 255, 255, 0.06);
+  --owb-heat-1: rgba(22, 119, 255, 0.28);
+  --owb-heat-2: rgba(22, 119, 255, 0.48);
+  --owb-heat-3: rgba(22, 119, 255, 0.72);
+  --owb-heat-4: #1677ff;
+
+  position: relative;
+  max-width: none;
+  margin: 0;
+  padding: 18px 20px 28px;
+  min-height: 100%;
+  overflow-y: auto;
+  background-color: var(--background-primary);
+  font-family: "HONOR Sans", "HONOR Sans CN", -apple-system, "Segoe UI", "Noto Sans CJK SC", sans-serif;
+  color: var(--owb-text);
+  font-feature-settings: "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- 壁纸：渐变压光 + 暗角，图能看见但字压得住 ---- */
+.owb-wallpaper-on {
+  background-image:
+    radial-gradient(120% 80% at 50% 0%, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.52) 60%, rgba(0, 0, 0, 0.68) 100%),
+    var(--owb-wallpaper);
+  background-size: cover, cover;
+  background-position: center, center;
+  background-attachment: fixed, fixed;
+  background-repeat: no-repeat, no-repeat;
+}
+
+.theme-light .owb-wallpaper-on {
+  background-image:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.66) 55%, rgba(255, 255, 255, 0.82) 100%),
+    var(--owb-wallpaper);
+}
+
+/* 无壁纸：回到主题色，卡片转实底 */
+.owb-workbench-view:not(.owb-wallpaper-on) {
+  --owb-glass-bg: var(--background-secondary);
+  --owb-glass-bg-strong: var(--background-secondary);
+  --owb-glass-border: var(--background-modifier-border);
+  --owb-text: var(--text-normal);
+  --owb-text-dim: var(--text-muted);
+}
+
+/* ---- 卡片 ---- */
+.owb-glass .owb-card,
+.owb-glass .owb-hero,
+.owb-glass .owb-pomo-bar,
+.owb-glass .owb-glass-panel {
+  background: var(--owb-glass-bg) !important;
+  border: 1px solid var(--owb-glass-border) !important;
+  border-radius: var(--owb-radius) !important;
+  box-shadow:
+    inset 0 1px 0 var(--owb-glass-highlight),
+    0 1px 2px rgba(0, 0, 0, 0.28),
+    0 10px 30px -12px rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter: blur(var(--owb-glass-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--owb-glass-blur)) saturate(150%);
+  color: var(--owb-text);
+}
+
+.owb-card { padding: 14px 16px; }
+
+.owb-card-title {
+  font-size: 0.86em;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--owb-text);
+  margin-bottom: 10px;
+}
+
+.owb-card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.owb-card-title-row .owb-card-title { margin-bottom: 0; }
+
+.owb-muted {
+  color: var(--owb-text-dim);
+  font-size: 0.82em;
+}
+
+/* ---- Hero ---- */
+.owb-hero { padding: 20px 22px; margin-bottom: var(--owb-gap); }
+
+.owb-hero-top { margin-bottom: 16px; }
+
+.owb-eyebrow {
+  font-size: 0.72em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--owb-text-dim);
+  margin-bottom: 8px;
+}
+
+.owb-greeting {
+  margin: 0;
+  font-size: 1.72em;
+  line-height: 1.18;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--owb-text);
+}
+
+/* ---- 统计条：分隔线取代方框 ---- */
+.owb-stat-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 18px 0 16px;
+  border-top: 1px solid var(--owb-glass-border);
+  padding-top: 14px;
+}
+
+.owb-stat {
+  padding: 0 14px;
+  border-left: 1px solid var(--owb-glass-border);
+  background: none;
+  border-radius: 0;
+}
+
+.owb-stat:first-child { padding-left: 0; border-left: none; }
+
+.owb-stat-value {
+  font-size: 1.72em;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.owb-stat-label {
+  font-size: 0.72em;
+  color: var(--owb-text-dim);
+  margin-top: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- 按钮 ---- */
+.owb-hero-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.owb-workbench-view button {
+  font-family: inherit;
+  border-radius: 8px;
+  font-size: 0.82em;
+  padding: 5px 11px;
+  height: auto;
+  border: 1px solid var(--owb-glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--owb-text);
+  box-shadow: none;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.owb-workbench-view button:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.owb-workbench-view button.mod-cta {
+  background: var(--owb-accent);
+  border-color: var(--owb-accent);
+  color: #fff;
+}
+
+.owb-workbench-view button.mod-cta:hover { background: #3d8bff; }
+
+.owb-mini-btn {
+  font-size: 0.74em !important;
+  padding: 2px 9px !important;
+  opacity: 0.82;
+}
+
+/* ---- 热力日历 ---- */
+.owb-heat-card { margin-bottom: var(--owb-gap); }
+
+.owb-heat-summary { font-variant-numeric: tabular-nums; }
+
+.owb-heat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.owb-heat-months {
+  position: relative;
+  height: 14px;
+  margin-left: 20px;
+  margin-right: 2px;
+}
+
+.owb-heat-month {
+  position: absolute;
+  top: 0;
+  font-size: 0.66em;
+  line-height: 14px;
+  color: var(--owb-text-dim);
+  white-space: nowrap;
+}
+
+.owb-heat-wrap {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.owb-heat-weekdays {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.owb-heat-wd {
+  width: 14px;
+  height: 14px;
+  font-size: 0.62em;
+  line-height: 14px;
+  color: var(--owb-text-dim);
+  text-align: center;
+}
+
+.owb-heat-grid { display: flex; gap: 3px; }
+.owb-heat-col { display: flex; flex-direction: column; gap: 3px; }
+
+.owb-heat-cell {
+  /* 52 周时也要铺满：随视口放大，窄屏不溢出 */
+  width: clamp(10px, 1.15vw, 18px);
+  aspect-ratio: 1;
+  height: auto;
+  border-radius: 4px;
+  font-size: 0 !important;
+  line-height: 0;
+  overflow: hidden;
+  flex: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  cursor: pointer;
+}
+
+.owb-heat-cell:hover {
+  transform: scale(1.3);
+  box-shadow: 0 0 0 1.5px var(--owb-accent);
+  z-index: 3;
+}
+
+.owb-heat-l0 { background: var(--owb-heat-0); }
+.owb-heat-l1 { background: var(--owb-heat-1); }
+.owb-heat-l2 { background: var(--owb-heat-2); }
+.owb-heat-l3 { background: var(--owb-heat-3); }
+.owb-heat-l4 { background: var(--owb-heat-4); }
+.owb-heat-future { opacity: 0.22; }
+
+.owb-workbench-view:not(.owb-wallpaper-on) .owb-heat-l0 {
+  background: var(--background-modifier-border);
+}
+
+.owb-heat-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 0.7em;
+}
+
+.owb-heat-legend .owb-heat-cell { cursor: default; }
+
+/* ---- 布局 ---- */
+.owb-layout-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: var(--owb-gap);
+  margin-bottom: var(--owb-gap);
+  align-items: start;
+}
+
+.owb-layout-left,
+.owb-layout-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--owb-gap);
+  min-width: 0;
+}
+
+.owb-layout-sub {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--owb-gap);
+  margin-bottom: var(--owb-gap);
+}
+
+@media (max-width: 760px) {
+  .owb-layout-main { grid-template-columns: 1fr; }
+  .owb-stat-strip { grid-template-columns: repeat(2, 1fr); gap: 12px 0; }
+  .owb-stat:nth-child(3) { padding-left: 0; border-left: none; }
+}
+
+/* ---- 任务行：单行省略，不再撑满一屏 ---- */
+.owb-task-list { display: flex; flex-direction: column; gap: 1px; }
+
+.owb-task-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  min-width: 0;
+}
+
+.owb-task-row:hover { background: rgba(255, 255, 255, 0.055); }
+
+.owb-task-row input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+  border-radius: 4px;
+}
+
+.owb-task-row .owb-link {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.86em;
+  color: var(--owb-text);
+}
+
+/* ---- 列表 ---- */
+.owb-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 0.86em;
+  line-height: 1.75;
+}
+
+.owb-list li { min-width: 0; }
+.owb-list li .owb-link { color: var(--owb-text); }
+
+.owb-link {
+  cursor: pointer;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.14s ease;
+}
+
+.owb-link:hover { border-bottom-color: var(--owb-accent); }
+
+/* ---- 空状态：虚线内槽 + 提示，而不是一行灰字 ---- */
+.owb-empty-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px;
+  border: 1px dashed var(--owb-glass-border);
+  border-radius: 10px;
+  color: var(--owb-text-dim);
+  font-size: 0.82em;
+}
+
+/* ---- 番茄条 ---- */
+.owb-pomo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: var(--owb-gap);
+}
+
+.owb-pomo-info { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+
+.owb-pomo-clock {
+  font-family: "HONOR Sans", ui-monospace, monospace;
+  font-size: 1.16em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.owb-pomo-actions { display: flex; gap: 6px; align-items: center; }
+
+/* ---- 快捷入口 ---- */
+.owb-quick-links { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.owb-chip {
+  border-radius: 999px !important;
+  font-size: 0.76em !important;
+  padding: 4px 13px !important;
+}
+
+/* ---- 多维表格卡 ---- */
+.owb-base-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 0.85em;
+}
+
+.owb-base-row:hover { background: rgba(255, 255, 255, 0.055); }
+
+.owb-base-kind {
+  flex: none;
+  font-size: 0.72em;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--owb-glass-border);
+  color: var(--owb-text-dim);
+}
+
+/* ---- 调试面板 ---- */
+.owb-debug-bar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--owb-glass-border);
+  font-family: ui-monospace, monospace;
+  font-size: 0.72em;
+  color: var(--owb-text-dim);
+}
+
+/* ---- v3.4 RAG 卡片 ---- */
+.owb-rag-inline {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.owb-rag-inline input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82em;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--owb-glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--owb-text);
+}
+
+.owb-rag-hit {
+  padding: 7px 8px;
+  border-radius: 8px;
+  border-left: 2px solid var(--owb-accent);
+  margin-bottom: 6px;
+}
+
+.owb-rag-hit:hover { background: rgba(255, 255, 255, 0.05); }
+
+.owb-rag-hit-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84em;
+}
+
+.owb-rag-snippet {
+  font-size: 0.76em;
+  color: var(--owb-text-dim);
+  line-height: 1.5;
+  margin-top: 3px;
+}
+
+/* ---- v3.4 代码块执行 ---- */
+.owb-run-block,
+.owb-preview-block {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 8px 0;
+  background: var(--background-secondary);
+}
+
+.owb-run-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+
+.owb-run-lang {
+  font-family: var(--font-monospace);
+  font-size: 0.74em;
+  opacity: 0.7;
+  flex: 1;
+}
+
+.owb-run-btn {
+  font-size: 0.74em !important;
+  padding: 2px 10px !important;
+}
+
+.owb-run-code {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 0.82em;
+  overflow: auto;
+  max-height: 320px;
+  background: transparent;
+}
+
+.owb-run-out {
+  border-top: 1px solid var(--background-modifier-border);
+  padding: 8px 12px;
+  background: var(--background-primary);
+}
+
+.owb-run-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72em;
+  opacity: 0.6;
+  margin-bottom: 4px;
+}
+
+.owb-run-text {
+  margin: 0;
+  font-size: 0.8em;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.owb-run-confirm {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+
+/* ---- v3.5 布局修正 ---- */
+.owb-heat-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(200px, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .owb-heat-cols { grid-template-columns: 1fr; }
+}
+
+.owb-tag-panel { min-width: 0; border-left: 1px solid var(--owb-glass-border); padding-left: 16px; }
+@media (max-width: 900px) { .owb-tag-panel { border-left: none; padding-left: 0; } }
+
+.owb-tag-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+
+.owb-tag-list { display: flex; flex-direction: column; gap: 5px; }
+
+.owb-tag-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 32px; align-items: center; gap: 8px; }
+
+.owb-tag-name {
+  font-size: 0.8em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.owb-tag-name:hover { color: var(--owb-accent); }
+
+.owb-tag-track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.owb-tag-fill { height: 100%; border-radius: 3px; background: var(--owb-accent); opacity: 0.85; }
+.owb-tag-count { text-align: right; font-variant-numeric: tabular-nums; font-size: 0.74em; }
+
+/* 两列等高，卡片内部撑满，避免大片空壁纸 */
+.owb-layout-main { align-items: stretch; }
+.owb-layout-left,
+.owb-layout-side { height: 100%; }
+
+/* 预览弹窗 */
+.owb-preview-modal { max-width: 900px; width: 92vw; }
+.owb-preview-body { margin-top: 10px; max-height: 70vh; overflow: auto; }
+.owb-preview-media { max-width: 100%; height: auto; border-radius: 8px; display: block; margin: 0 auto; }
+.owb-preview-frame { width: 100%; height: 68vh; border: none; border-radius: 8px; background: #fff; }
+.owb-preview-audio { width: 100%; }
+.owb-preview-code {
+  font-size: 0.82em;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 66vh;
+  overflow: auto;
+  background: var(--background-secondary);
+  padding: 12px;
+  border-radius: 8px;
+}
+.owb-ofv-host { min-height: 400px; }
+
+/* ---- v3.5 番茄钟进度与项目标签 ---- */
+.owb-pomo-progress {
+  height: 4px;
+  width: 100%;
+  max-width: 320px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.owb-pomo-progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 2px;
+  background: var(--owb-accent);
+  transition: width 1s linear;
+}
+
+.owb-pomo-progress-fill.owb-pomo-progress-idle { background: transparent; }
+
+.owb-pomo-info { flex-direction: column; align-items: flex-start; gap: 2px; }
+
+.owb-task-proj {
+  flex: none;
+  font-size: 0.68em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--owb-glass-border);
+  color: var(--owb-text-dim);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.owb-task-proj:hover {
+  color: var(--owb-accent);
+  border-color: var(--owb-accent);
+}
+
+/* ================= v3.6 诗词 / 天气 / 全屏番茄钟 ================= */
+
+.owb-ambient {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 10px 0 4px;
+}
+
+.owb-quote {
+  font-size: 0.92em;
+  line-height: 1.5;
+  min-width: 0;
+}
+
+.owb-quote-text {
+  font-family: "HONOR Sans", "Noto Serif CJK SC", serif;
+  letter-spacing: 0.02em;
+}
+
+.owb-weather {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--owb-glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 0.84em;
+}
+
+.owb-weather-emoji { font-size: 1.15em; line-height: 1; }
+.owb-weather-temp { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---- 全屏番茄钟 ---- */
+.owb-fs-container { align-items: center; justify-content: center; }
+
+.owb-fs-modal {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  border-radius: 0 !important;
+  background: radial-gradient(120% 100% at 50% 0%, rgba(18, 20, 26, 0.94), rgba(8, 9, 12, 0.985)) !important;
+  backdrop-filter: blur(30px) saturate(140%);
+}
+
+.owb-fs-wrapper { padding: 0 !important; }
+
+.owb-fs-pomo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  color: #f4f6fa;
+}
+
+.owb-fs-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+}
+
+.owb-fs-enter { animation: owb-fs-in 420ms cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+
+@keyframes owb-fs-in {
+  from { opacity: 0; transform: scale(0.9) translateY(14px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.owb-fs-ring {
+  position: relative;
+  width: min(46vw, 380px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+
+.owb-fs-ring.owb-fs-pulse { animation: owb-fs-pulse 520ms ease-out; }
+
+@keyframes owb-fs-pulse {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+.owb-fs-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.owb-fs-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.09);
+  stroke-width: 10;
+}
+
+.owb-fs-fill {
+  fill: none;
+  stroke: #1677ff;
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s linear;
+  filter: drop-shadow(0 0 14px rgba(22, 119, 255, 0.55));
+}
+
+.owb-fs-center { text-align: center; }
+
+.owb-fs-clock {
+  font-family: "HONOR Sans", ui-monospace, monospace;
+  font-size: clamp(48px, 9vw, 96px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.owb-fs-phase {
+  margin-top: 12px;
+  font-size: 0.95em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.62;
+}
+
+.owb-fs-meta { font-size: 0.86em; opacity: 0.56; }
+
+.owb-fs-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+.owb-fs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 20px !important;
+  border-radius: 999px !important;
+  font-size: 0.92em !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #f4f6fa !important;
+}
+
+.owb-fs-btn.mod-cta {
+  background: #1677ff !important;
+  border-color: #1677ff !important;
+}
+
+.owb-fs-btn:hover { background: rgba(255, 255, 255, 0.16) !important; }
+
+.owb-fs-quiet { opacity: 0.7; }
+
+.owb-fs-btn svg { width: 16px; height: 16px; }
+
+/* 带图标的按钮 */
+.owb-btn-icon {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+}
+.owb-btn-icon svg { width: 15px; height: 15px; }
+
+/* ===================================================================
+   v3.7 UI/UX 打磨：动效、焦点、无障碍、reduced-motion
+   依据 ui-ux-pro-max + antfu-design 规则
+   =================================================================== */
+
+/* ---- 入场：首次打开卡片依次浮现（只播一次，不随 render 重复）---- */
+.owb-enter .owb-hero,
+.owb-enter .owb-card,
+.owb-enter .owb-pomo-bar {
+  animation: owb-rise 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.owb-enter .owb-hero { animation-delay: 0ms; }
+.owb-enter .owb-heat-card { animation-delay: 70ms; }
+.owb-enter .owb-pomo-bar { animation-delay: 130ms; }
+.owb-enter .owb-layout-main > .owb-layout-left > .owb-card,
+.owb-enter .owb-layout-main > .owb-layout-side > .owb-card {
+  animation-delay: 180ms;
+}
+.owb-enter .owb-layout-sub > .owb-card { animation-delay: 240ms; }
+.owb-enter .owb-quick-links { animation-delay: 300ms; animation: owb-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes owb-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- 统计数字变化：轻弹（transform 不触发重排）---- */
+.owb-stat-value.pop {
+  animation: owb-count-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  display: inline-block;
+  transform-origin: left center;
+}
+
+@keyframes owb-count-pop {
+  0% { transform: scale(1); }
+  46% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+
+/* ---- 任务勾选完成：划掉 + 绿闪 ---- */
+.owb-task-row.done .owb-link {
+  text-decoration: line-through;
+  opacity: 0.45;
+  transition: opacity 0.25s ease;
+}
+
+.owb-task-row.done {
+  animation: owb-task-done 380ms ease-out;
+  border-radius: 8px;
+}
+
+@keyframes owb-task-done {
+  0% { background: rgba(82, 196, 26, 0.22); box-shadow: 0 0 0 3px rgba(82, 196, 26, 0.14); }
+  100% { background: transparent; box-shadow: 0 0 0 0 rgba(82, 196, 26, 0); }
+}
+
+/* ---- 统一过渡（150-300ms，用 transform/opacity）---- */
+.owb-workbench-view button,
+.owb-workbench-view .owb-link,
+.owb-heat-cell,
+.owb-tag-name,
+.owb-chip {
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease,
+    transform 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease;
+}
+
+.owb-heat-cell { transition: transform 0.14s ease, box-shadow 0.14s ease; }
+
+/* ---- 焦点可见环（键盘导航）---- */
+.owb-workbench-view button:focus-visible,
+.owb-workbench-view input:focus-visible,
+.owb-workbench-view a:focus-visible {
+  outline: 2px solid var(--owb-accent);
+  outline-offset: 2px;
+}
+
+/* ---- cursor ---- */
+.owb-workbench-view button,
+.owb-workbench-view a,
+.owb-heat-cell,
+.owb-tag-name,
+.owb-task-proj,
+.owb-chip { cursor: pointer; }
+
+/* ---- RAG 忙时 spinner ---- */
+.owb-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: var(--owb-accent);
+  animation: owb-spin 700ms linear infinite;
+  flex: none;
+}
+
+@keyframes owb-spin {
+  to { transform: rotate(360deg); }
+}
+
+.owb-empty-slot .owb-spinner { margin-right: 8px; }
+
+/* ---- 卡片悬停轻浮起（不位移布局）---- */
+.owb-glass .owb-card:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* ---- 尊重系统减弱动效偏好 ---- */
+@media (prefers-reduced-motion: reduce) {
+  .owb-enter .owb-hero,
+  .owb-enter .owb-card,
+  .owb-enter .owb-pomo-bar,
+  .owb-enter .owb-quick-links {
+    animation: none !important;
+  }
+  .owb-stat-value.pop { animation: none !important; }
+  .owb-task-row.done { animation: none !important; }
+  .owb-heat-cell { transition: none !important; }
+  .owb-spinner { animation-duration: 1.6s; }
+  .owb-fs-enter, .owb-fs-pulse { animation: none !important; }
+  .owb-pomo-progress-fill { transition: none; }
+}
+
+/* ================= v3.11 afrexai/ui-ux-pro 打磨 ================= */
+
+/* 空状态四要素 */
+.owb-empty-slot { gap: 10px; }
+.owb-empty-icon svg { width: 18px; height: 18px; opacity: 0.55; }
+.owb-empty-cta { margin-left: auto; flex: none; }
+
+/* 骨架屏（Skeleton > Spinner） */
+.owb-skeleton-box { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
+.owb-skeleton-line {
+  height: 11px;
+  border-radius: 5px;
+  background: linear-gradient(90deg,
+    rgba(255, 255, 255, 0.06) 25%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.06) 75%);
+  background-size: 200% 100%;
+  animation: owb-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes owb-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* 按压反馈（afrexai micro-interaction: press scale 0.97 / 100ms） */
+.owb-workbench-view button:not(:disabled):active {
+  transform: scale(0.97);
+  transition-duration: 80ms;
+}
+
+/* 首次入场列表项 stagger（每项延迟 50ms，只前 8 项避免长列表拖沓） */
+.owb-enter .owb-task-list .owb-task-row:nth-child(-n+8) {
+  animation: owb-rise 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.owb-enter .owb-task-list .owb-task-row:nth-child(1) { animation-delay: 200ms; }
+.owb-enter .owb-task-list .owb-task-row:nth-child(2) { animation-delay: 250ms; }
+.owb-enter .owb-task-list .owb-task-row:nth-child(3) { animation-delay: 300ms; }
+.owb-enter .owb-task-list .owb-task-row:nth-child(4) { animation-delay: 350ms; }
+.owb-enter .owb-task-list .owb-task-row:nth-child(n+5) { animation-delay: 400ms; }
+
+.owb-enter .owb-heat-grid .owb-heat-col:nth-child(-n+6) {
+  animation: owb-rise 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.owb-enter .owb-heat-grid .owb-heat-col:nth-child(1) { animation-delay: 90ms; }
+.owb-enter .owb-heat-grid .owb-heat-col:nth-child(2) { animation-delay: 120ms; }
+.owb-enter .owb-heat-grid .owb-heat-col:nth-child(3) { animation-delay: 150ms; }
+.owb-enter .owb-heat-grid .owb-heat-col:nth-child(4) { animation-delay: 180ms; }
+.owb-enter .owb-heat-grid .owb-heat-col:nth-child(5) { animation-delay: 210ms; }
+.owb-enter .owb-heat-grid .owb-heat-col:nth-child(6) { animation-delay: 240ms; }
+
+/* reduced-motion 一并关闭 */
+@media (prefers-reduced-motion: reduce) {
+  .owb-skeleton-line { animation: none; }
+  .owb-enter .owb-task-list .owb-task-row,
+  .owb-enter .owb-heat-grid .owb-heat-col { animation: none !important; }
+}
+
+/* 标签计数数字等宽（antfu: font-variant tabular for counters） */
+.owb-tag-count, .owb-heat-summary, .owb-stat-label { font-variant-numeric: tabular-nums; }
+
+/* ---- v3.12 目标卡 ---- */
+.owb-goal-tier { display: grid; grid-template-columns: 20px minmax(0, 1fr) 44px; gap: 8px; align-items: center; margin: 6px 0; }
+.owb-goal-tier-label { font-size: 0.74em; opacity: 0.6; text-align: center; }
+.owb-goal-track { height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+.owb-goal-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #1677ff, #3d8bff); transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.owb-goal-count { text-align: right; font-size: 0.74em; font-variant-numeric: tabular-nums; }
+
+/* ---- v3.12 主题打磨：亮色玻璃（afrexai: 亮色模式 bg-white/80 起步，别用 /10）---- */
+.theme-light .owb-glass .owb-glass-panel,
+.theme-light .owb-glass .owb-card,
+.theme-light .owb-glass .owb-hero,
+.theme-light .owb-glass .owb-pomo-bar {
+  background: rgba(255, 255, 255, 0.82) !important;
+  border-color: rgba(0, 0, 0, 0.09) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 8px 26px -14px rgba(0, 0, 0, 0.28) !important;
+  color: #1a2233;
+}
+
+.theme-light .owb-glass .owb-muted { color: rgba(26, 34, 51, 0.62); }
+.theme-light .owb-glass .owb-stat { background: rgba(255, 255, 255, 0.55); border-color: rgba(0, 0, 0, 0.06); }
+.theme-light .owb-glass .owb-task-row:hover { background: rgba(0, 0, 0, 0.05); }
+.theme-light .owb-glass .owb-heat-l0 { background: rgba(0, 0, 0, 0.07); }
+.theme-light .owb-glass .owb-skeleton-line {
+  background: linear-gradient(90deg, rgba(0,0,0,0.05) 25%, rgba(0,0,0,0.11) 50%, rgba(0,0,0,0.05) 75%);
+  background-size: 200% 100%;
+}
+.theme-light .owb-glass .owb-goal-track { background: rgba(0, 0, 0, 0.08); }
+
+/* ---- v3.16 Zotero 搜索弹窗 ---- */
+.owb-zot-modal { max-width: 680px; width: 90vw; }
+.owb-zot-modal .owb-att-body { max-height: 44vh; }
+.owb-zot-cite { font-weight: 600; flex: none; }
+.owb-zot-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.owb-zot-abstract {
+  margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+  background: var(--background-secondary);
+  font-size: 0.84em; line-height: 1.6; color: var(--text-muted);
+}
+
+
+/* ── v3.17 代码块运行增强（参考 obsidian-execute-code） ── */
+.owb-run-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.owb-run-primary {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: transparent;
+}
+.owb-run-primary:hover {
+  filter: brightness(1.08);
+}
+.owb-std-run-wrap {
+  position: relative;
+  margin: 8px 0;
+}
+.owb-std-run-bar {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 4;
+  opacity: 0.72;
+  transition: opacity 0.15s ease;
+}
+.owb-std-run-wrap:hover .owb-std-run-bar {
+  opacity: 1;
+}
+.owb-run-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.owb-run-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.owb-run-mini {
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.owb-run-status-ok {
+  color: var(--color-green, #16a34a);
+  font-weight: 600;
+}
+.owb-run-status-err {
+  color: var(--color-red, #dc2626);
+  font-weight: 600;
+}
+.owb-run-media {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.owb-run-img {
+  max-width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: #fff;
+}
+.owb-run-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ── v3.17 Quarto PDF / 书本导出弹窗 ── */
+.owb-export-modal .owb-export-status {
+  margin: 10px 0 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  font-size: 12.5px;
+  word-break: break-all;
+}
+
+
+/* ── v3.18 学术论文与公式排版弹窗 ── */
+.owb-tab-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-bottom: 8px;
+}
+.owb-conv-box {
+  padding: 10px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background: var(--background-secondary);
+  margin-bottom: 12px;
+}
+.owb-conv-input {
+  width: 100%;
+  margin: 6px 0;
+  font-family: var(--font-monospace);
+  font-size: 12.5px;
+}
+.owb-snippet-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.owb-tc-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+}
+.owb-tc-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+
+/* ── v3.19 独立子页面通用样式（飞书协同 / 学术出版 / 语义检索） ── */
+.owb-subview {
+  padding: 18px 22px;
+  max-width: 980px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.owb-subview .owb-card {
+  padding: 14px 16px;
+}
+.owb-sub-icon {
+  margin-left: 6px;
+  vertical-align: middle;
+  opacity: 0.75;
+}
+
+
+/* ── v3.21 CM6 公式报错波浪线 & BibTeX 补全样式 ── */
+.owb-math-error {
+  text-decoration: wavy underline var(--color-red, #ef4444);
+  background: color-mix(in srgb, var(--color-red, #ef4444) 12%, transparent);
+  border-radius: 3px;
+}
+.owb-suggest-key {
+  font-weight: 600;
+  font-family: var(--font-monospace);
+}
+.owb-suggest-sub {
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+
+/* ── v3.24 消除内联样式：HTML 预览框 & 通用弹窗输入框 ── */
+.owb-preview-frame {
+  width: 100%;
+  height: 420px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  background: var(--background-primary);
+}
+.owb-modal-input {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+
+/* ── v3.25 功能速览导航器 & 工作台内联新建任务 ── */
+.owb-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.owb-palette-cat {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+.owb-palette-title {
+  font-weight: 600;
+}
+.owb-inline-task-add {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.owb-inline-task-add input {
+  flex: 1;
+  min-width: 0;
+}
+
+
+/* ── v3.26 语义化 CSS 变量体系、紧凑模式 & 窄屏响应式适配 ── */
+.owb-workbench-view,
+.owb-subview {
+  --owb-radius: 10px;
+  --owb-accent: var(--interactive-accent);
+  --owb-card-border: 1px solid var(--background-modifier-border);
+  --owb-card-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+.owb-workbench-view .owb-card,
+.owb-subview .owb-card {
+  border-radius: var(--owb-radius);
+  border: var(--owb-card-border);
+  box-shadow: var(--owb-card-shadow);
+}
+.owb-css-textarea {
+  width: 100%;
+  min-width: 280px;
+  font-family: var(--font-monospace);
+  font-size: 12px;
+}
+
+/* 紧凑模式 (Compact Mode) */
+.owb-compact-mode .owb-workbench-view,
+.owb-compact-mode .owb-subview {
+  padding: 10px 12px;
+  gap: 8px;
+}
+.owb-compact-mode .owb-card {
+  padding: 10px 12px;
+}
+.owb-compact-mode .owb-hero {
+  padding: 12px 14px;
+}
+.owb-compact-mode .owb-stat {
+  padding: 6px 8px;
+}
+
+/* 窄屏与侧边栏响应式自适应 */
+@media (max-width: 720px) {
+  .owb-layout-main,
+  .owb-layout-sub {
+    grid-template-columns: 1fr !important;
+  }
+  .owb-stat-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .owb-hero-actions {
+    gap: 6px;
+  }
+}
+
+
+/* ── v3.27 闪卡翻面记忆 & AI 出题标签样式 ── */
+.owb-label-block {
+  display: block;
+  margin-top: 10px;
+}
+.owb-fc-front {
+  padding: 18px 8px;
+}
+.owb-fc-back {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--background-secondary);
+  border-left: 3px solid var(--interactive-accent);
+}
+.owb-fc-answer {
+  margin: 6px 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+.owb-fc-rates {
+  margin-top: 12px;
+}
+.owb-rate-again {
+  border-color: var(--color-red, #ef4444);
+  color: var(--color-red, #ef4444);
+}
+.owb-rate-hard {
+  border-color: var(--color-orange, #f59e0b);
+  color: var(--color-orange, #f59e0b);
+}
+.owb-rate-easy {
+  border-color: var(--color-green, #16a34a);
+  color: var(--color-green, #16a34a);
+}
+
+
+/* ── v3.29 设置搜索、上手引导卡与子页面统一导航条 ── */
+.owb-settings-search {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--background-primary);
+  padding: 6px 0 8px;
+}
+.owb-onboarding {
+  border-left: 4px solid var(--interactive-accent);
+}
+.owb-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 2px;
+}
+
+/* ── v3.31 Dataview DQL 渲染样式 ── */
+.owb-dv-wrap {
+  margin: 8px 0;
+  overflow-x: auto;
+}
+.owb-dv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+.owb-dv-table th,
+.owb-dv-table td {
+  border: 1px solid var(--background-modifier-border);
+  padding: 6px 10px;
+  text-align: left;
+}
+.owb-dv-table th {
+  background: var(--background-secondary);
+  font-weight: 600;
+}
+.owb-dv-task-list,
+.owb-dv-list {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.owb-dv-task-item {
+  list-style: none;
+  margin-left: -18px;
+  padding: 2px 0;
+}
+
+/* ── v3.32 Code Preview、Dataview 交互表头与无障碍焦点环 ── */
+.owb-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.owb-preview-vp {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.owb-preview-vp .owb-run-btn.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.owb-preview-stage {
+  display: flex;
+  justify-content: center;
+  background: var(--background-secondary-alt);
+  padding: 8px;
+  border-radius: 6px;
+}
+.owb-preview-frame {
+  width: 100%;
+  min-height: 220px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: #ffffff;
+  transition: max-width 0.2s ease;
+}
+.owb-preview-src {
+  margin-top: 8px;
+  max-height: 260px;
+  overflow: auto;
+}
+.owb-code-folded {
+  max-height: 140px;
+  overflow: hidden;
+  position: relative;
+}
+.owb-dv-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.owb-dv-filter {
+  flex: 1;
+  max-width: 280px;
+}
+.owb-dv-sortable {
+  cursor: pointer;
+  user-select: none;
+}
+.owb-dv-sortable:hover {
+  color: var(--interactive-accent);
+}
+.owb-run-btn:focus-visible,
+.owb-dv-filter:focus-visible,
+.owb-subnav button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+/* ── v4.5 多端自适应（iOS / Android 触控热区与安全区适配） ── */
+.is-mobile .owb-run-btn,
+.is-mobile .owb-subnav button,
+.is-mobile .owb-pomo-actions button {
+  min-height: 44px;
+  padding: 8px 14px;
+}
+.is-mobile .owb-workbench,
+.is-mobile .owb-subview {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 720px) {
+  .owb-dv-toolbar,
+  .owb-preview-head,
+  .owb-rag-inline {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .owb-dv-filter {
+    max-width: 100%;
+  }
+  .owb-preview-vp {
+    margin-left: 0;
+  }
+}

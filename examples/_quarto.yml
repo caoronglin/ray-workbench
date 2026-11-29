@@ -1,0 +1,10 @@
+# Quarto 风格书本导出配置示例（放在需要打包成书的目录根目录即可）
+book:
+  title: 个人知识工程手册
+  subtitle: 从卡片笔记到结构化出版
+  author: Obsidian Workbench
+  date: 2026-11-27
+  chapters:
+    - index.md
+    - 01-方法论.md
+    - 02-工具链实践.md

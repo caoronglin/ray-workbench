@@ -1,0 +1,99 @@
+name: Release Obsidian Plugin & Go Binaries
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v4.5.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Package & Publish GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version & verify manifest.json consistency
+        id: ver
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
+          MAN_VER=$(node -p "require('./manifest.json').version")
+          PKG_VER=$(node -p "require('./package.json').version")
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          if [ "$VER" != "$MAN_VER" ] || [ "$VER" != "$PKG_VER" ]; then
+            echo "Version mismatch: tag=$VER manifest=$MAN_VER package=$PKG_VER"
+            exit 1
+          fi
+
+      - name: Setup pnpm & Node.js 26
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "pnpm"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Run full verification & build minified plugin
+        run: |
+          pnpm install --no-frozen-lockfile
+          pnpm lint
+          node --test scripts/verify-core.mjs
+          pnpm test:ablation
+          pnpm dist
+
+      - name: Test Go engine & build WASM + cross-platform workbenchd binaries
+        run: |
+          cd go-engine
+          go test -v -race ./...
+          make wasm
+          mkdir -p ../release-assets
+          GOOS=linux   GOARCH=amd64 go build -ldflags="-s -w" -o ../release-assets/workbenchd-linux-amd64 ./cmd/workbenchd
+          GOOS=linux   GOARCH=arm64 go build -ldflags="-s -w" -o ../release-assets/workbenchd-linux-arm64 ./cmd/workbenchd
+          GOOS=darwin  GOARCH=amd64 go build -ldflags="-s -w" -o ../release-assets/workbenchd-darwin-amd64 ./cmd/workbenchd
+          GOOS=darwin  GOARCH=arm64 go build -ldflags="-s -w" -o ../release-assets/workbenchd-darwin-arm64 ./cmd/workbenchd
+          GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../release-assets/workbenchd-windows-amd64.exe ./cmd/workbenchd
+
+      - name: Assemble Obsidian Community Plugin & BRAT assets
+        run: |
+          mkdir -p release-assets/obsidian-workbench
+          cp main.js manifest.json styles.css versions.json workbench.wasm wasm_exec.js release-assets/obsidian-workbench/
+          cp main.js manifest.json styles.css versions.json workbench.wasm wasm_exec.js release-assets/
+          (cd release-assets && zip -r "obsidian-workbench-${{ steps.ver.outputs.tag }}-plugin.zip" obsidian-workbench)
+          (cd release-assets && sha256sum main.js manifest.json styles.css workbench.wasm wasm_exec.js "obsidian-workbench-${{ steps.ver.outputs.tag }}-plugin.zip" workbenchd-* > SHA256SUMS.txt)
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "Obsidian Workbench ${{ steps.ver.outputs.tag }}"
+          generate_release_notes: true
+          files: |
+            release-assets/main.js
+            release-assets/manifest.json
+            release-assets/styles.css
+            release-assets/versions.json
+            release-assets/workbench.wasm
+            release-assets/wasm_exec.js
+            release-assets/obsidian-workbench-${{ steps.ver.outputs.tag }}-plugin.zip
+            release-assets/workbenchd-linux-amd64
+            release-assets/workbenchd-linux-arm64
+            release-assets/workbenchd-darwin-amd64
+            release-assets/workbenchd-darwin-arm64
+            release-assets/workbenchd-windows-amd64.exe
+            release-assets/SHA256SUMS.txt
