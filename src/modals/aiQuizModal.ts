@@ -1,7 +1,6 @@
-// @ts-nocheck -- 批2机械迁移: 类型化排入队列
 "use strict";
 
-import { Modal, Notice, normalizePath } from "obsidian";
+import { Modal, Notice, normalizePath, type App, type TFile } from "obsidian";
 import { generateQuizMarkdownFromNote } from "../services/aiService";
 import { VaultPathSuggest } from "../services/editorExtensions";
 
@@ -9,12 +8,14 @@ import { VaultPathSuggest } from "../services/editorExtensions";
  * AI 从当前打开的笔记自动生成 Markdown 自测题库弹窗。
  */
 class AIQuizModal extends Modal {
-  constructor(app, plugin) {
+  plugin: any;
+
+  constructor(app: App, plugin: any) {
     super(app);
     this.plugin = plugin;
   }
 
-  onOpen() {
+  onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("owb-modal");
@@ -71,8 +72,8 @@ class AIQuizModal extends Modal {
           await this.app.vault.createFolder(dir);
         }
         const existing = this.app.vault.getAbstractFileByPath(outPath);
-        if (existing) {
-          await this.app.vault.process(existing, () => md);
+        if (existing && (existing as TFile).extension === "md") {
+          await this.app.vault.process(existing as TFile, () => md);
         } else {
           await this.app.vault.create(outPath, md);
         }
@@ -83,7 +84,7 @@ class AIQuizModal extends Modal {
           await this.plugin.activateQuizView(outPath);
         }
       } catch (err) {
-        new Notice(`AI 出题失败：${err.message}`, 7000);
+        new Notice(`AI 出题失败：${(err as Error)?.message}`, 7000);
         genBtn.disabled = false;
         genBtn.setText("开始生成题库");
       }

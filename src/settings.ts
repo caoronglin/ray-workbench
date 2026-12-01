@@ -1,7 +1,6 @@
-// @ts-nocheck -- 批4机械迁移: 类型化排入队列
 "use strict";
 
-import { PluginSettingTab, Setting, Notice } from "obsidian";
+import { PluginSettingTab, Setting, Notice, type App } from "obsidian";
 import { VaultPathSuggest } from "./services/editorExtensions";
 
 const FEATURE_META = [
@@ -20,6 +19,8 @@ const FEATURE_META = [
   { key: "ragSearch", name: "AI RAG 搜索", desc: "SiliconFlow embeddings + rerank 全库语义检索（需 API Key）" },
   { key: "decision", name: "决策模型接口（内部，无独立入口）", desc: "闪念归类等功能内部调用本机 magpie 网关 /v1/systemone，不提供单独弹窗" },
   { key: "bases", name: "多维表格", desc: "工作台卡片列出 .duowei / .base，支持一键新建工作表" },
+  { key: "goals", name: "目标模式（年/月/周/日）", desc: "单文件四层目标拆解与进度条，支持决策模型与 LLM 辅助拆解" },
+  { key: "autoFormat", name: "自动格式化与 Linter", desc: "frontmatter 规范化、中英文留白、块前后空行与 YAML 数组去重" },
   { key: "attachments", name: "附件管理", desc: "孤儿附件、坏引用、体积榜，勾选批量归档到 4-存档" },
   { key: "imageTools", name: "图片工具", desc: "上传存档到 assets/<年-月>/，批量转 WebP/AVIF/JPEG 与压缩（sharp 优先，Canvas 兜底）" },
   { key: "quartoExport", name: "Quarto PDF / 书本导出", desc: "原生实现 Quarto 风格排版：单篇 PDF/HTML 与多章节书本（_quarto.yml）导出" },
@@ -29,15 +30,18 @@ const FEATURE_META = [
 ];
 
 class WorkbenchSettingTab extends PluginSettingTab {
-  constructor(app, plugin) {
+  plugin: any;
+
+  constructor(app: App, plugin: any) {
     super(app, plugin);
     this.plugin = plugin;
   }
 
-  display() {
+  display(): void {
     const { containerEl } = this;
     containerEl.empty();
-        containerEl.createEl("h2", { text: "Obsidian Workbench v3.30" });
+    const ver = this.plugin.manifest?.version || "4.5.0";
+    containerEl.createEl("h2", { text: `Obsidian Workbench v${ver}` });
 
     // ── 实时搜索设置项 + 一键场景预设 ──
     const searchWrap = containerEl.createDiv({ cls: "owb-settings-search" });
@@ -47,7 +51,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
     });
     searchInput.addEventListener("input", () => {
       const q = searchInput.value.trim().toLowerCase();
-      containerEl.querySelectorAll(".setting-item").forEach((el) => {
+      containerEl.querySelectorAll(".setting-item").forEach((el: Element) => {
         if (el.closest(".owb-settings-search")) return;
         const txt = (el.textContent || "").toLowerCase();
         const isHead = el.classList.contains("setting-item-heading");
@@ -131,8 +135,10 @@ class WorkbenchSettingTab extends PluginSettingTab {
             if (!f) return;
             try {
               const parsed = JSON.parse(await f.text());
-              const { deepMergeDefaults } = require("./utils");
-              this.plugin.settings = deepMergeDefaults(this.plugin.settings, parsed);
+              const { deepMergeDefaults, migrateSettings } = require("./utils");
+              const merged = migrateSettings(deepMergeDefaults(this.plugin.settings, parsed));
+              delete merged._migrationLog;
+              this.plugin.settings = merged;
               await this.plugin.saveSettings();
               await this.plugin.applyFeatureState();
               if (this.plugin.settings.customCss || this.plugin.settings.themePreset !== "default" || this.plugin.settings.compactMode) {
@@ -181,23 +187,23 @@ class WorkbenchSettingTab extends PluginSettingTab {
         );
       new Setting(containerEl)
         .setName("日记存放目录")
-        .addText((t) =>
-          t.setPlaceholder("diary").setValue(this.plugin.settings.dailyFolder).onChange(async (v) => {
+        .addText((t) => {
+          new VaultPathSuggest(this.app, t.inputEl, "folder");
+          t.setPlaceholder("vault/日记").setValue(this.plugin.settings.dailyFolder).onChange(async (v) => {
             this.plugin.settings.dailyFolder = v.trim();
             await this.plugin.saveSettings();
-            new VaultPathSuggest(this.app, t.inputEl, "folder");
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("项目任务扫描目录")
         .setDesc("留空扫描全库；填子目录（如 vault/项目）仅扫描该项目目录")
-        .addText((t) =>
+        .addText((t) => {
+          new VaultPathSuggest(this.app, t.inputEl, "folder");
           t.setPlaceholder("vault/项目").setValue(this.plugin.settings.projectFolder).onChange(async (v) => {
             this.plugin.settings.projectFolder = v.trim();
             await this.plugin.saveSettings();
-            new VaultPathSuggest(this.app, t.inputEl, "folder");
-          })
-        );
+          });
+        });
       // ── 外观：壁纸 / 毛玻璃 / 热力 ──
       new Setting(containerEl).setName("外观：每日壁纸与毛玻璃").setHeading();
 
@@ -358,7 +364,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
         .setName("热力日历跨度")
         .addDropdown((d) => {
           for (const w of [13, 26, 52]) d.addOption(String(w), w + " 周");
-          d.setValue(String(this.plugin.settings.heatmapWeeks || 26));
+          d.setValue(String(this.plugin.settings.heatmapWeeks || 52));
           d.onChange(async (v) => {
             this.plugin.settings.heatmapWeeks = Number(v);
             await this.plugin.saveSettings();
@@ -381,13 +387,13 @@ class WorkbenchSettingTab extends PluginSettingTab {
       new Setting(containerEl).setName("快速闪念").setHeading();
       new Setting(containerEl)
         .setName("闪念收件箱路径")
-        .addText((t) =>
+        .addText((t) => {
+          new VaultPathSuggest(this.app, t.inputEl, "markdown");
           t.setPlaceholder("inbox.md").setValue(this.plugin.settings.inboxPath).onChange(async (v) => {
             this.plugin.settings.inboxPath = v.trim() || "inbox.md";
             await this.plugin.saveSettings();
-            new VaultPathSuggest(this.app, t.inputEl, "markdown");
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("写入位置")
         .addDropdown((d) =>
@@ -469,7 +475,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
         .setName("服务商 / 本地端口预设")
         .setDesc("一键填入常用 API 地址与默认端口")
         .addDropdown((d) => {
-          d.addOption("", "— 选择预设 —");
+          d.addOption("", "- 选择预设 -");
           d.addOption("https://api.openai.com/v1", "OpenAI (api.openai.com)");
           d.addOption("https://api.deepseek.com/v1", "DeepSeek (api.deepseek.com)");
           d.addOption("https://api.siliconflow.cn/v1", "SiliconFlow (api.siliconflow.cn)");
@@ -624,16 +630,36 @@ class WorkbenchSettingTab extends PluginSettingTab {
       new Setting(containerEl).setName("任务中心").setHeading();
       new Setting(containerEl)
         .setName("新任务落盘文件")
-        .addText((t) =>
+        .addText((t) => {
+          new VaultPathSuggest(this.app, t.inputEl, "markdown");
           t.setPlaceholder("vault/任务.md").setValue(this.plugin.settings.tasksPath).onChange(async (v) => {
             this.plugin.settings.tasksPath = v.trim() || "vault/任务.md";
             await this.plugin.saveSettings();
-            new VaultPathSuggest(this.app, t.inputEl, "markdown");
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("打开任务中心")
         .addButton((b) => b.setButtonText("查看全库待办").onClick(() => this.plugin.openTaskCenter()));
+    }
+
+    // ── 九点五、目标模式 ──
+    if (this.plugin.isFeatureEnabled("goals")) {
+      new Setting(containerEl).setName("目标模式（年=月=周=日）").setHeading();
+      new Setting(containerEl)
+        .setName("目标文档存放目录")
+        .setDesc("年度目标文件（<YYYY>.md）存放目录，默认 vault/目标")
+        .addText((t) => {
+          new VaultPathSuggest(this.app, t.inputEl, "folder");
+          t.setPlaceholder("vault/目标").setValue(this.plugin.settings.goalFolder || "vault/目标").onChange(async (v) => {
+            this.plugin.settings.goalFolder = v.trim() || "vault/目标";
+            await this.plugin.saveSettings();
+            this.plugin.refreshWorkbenchViews();
+          });
+        });
+      new Setting(containerEl)
+        .setName("快速打开")
+        .addButton((b) => b.setButtonText("打开年度目标").onClick(() => this.plugin.openYearGoals()))
+        .addButton((b) => b.setButtonText("AI 拆解当前目标").onClick(() => this.plugin.goalAiBreakdown()));
     }
 
     // ── 十、项目管理 ──
@@ -650,13 +676,13 @@ class WorkbenchSettingTab extends PluginSettingTab {
       new Setting(containerEl)
         .setName("隐私区目录")
         .setDesc("锁定后该目录不进搜索/反向链接/图谱，且被 Git 排除；需重载 Obsidian 生效")
-        .addText((t) =>
+        .addText((t) => {
+          new VaultPathSuggest(this.app, t.inputEl, "folder");
           t.setPlaceholder("vault/隐私").setValue(this.plugin.settings.privacyFolder).onChange(async (v) => {
             this.plugin.settings.privacyFolder = v.trim();
             await this.plugin.saveSettings();
-            new VaultPathSuggest(this.app, t.inputEl, "folder");
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("一键切换")
         .addButton((b) => b.setButtonText("🔒 锁定").onClick(() => this.plugin.setPrivacy(true)))
@@ -669,12 +695,13 @@ class WorkbenchSettingTab extends PluginSettingTab {
       new Setting(containerEl)
         .setName("API Key")
         .setDesc("https://siliconflow.cn 控制台获取")
-        .addText((t) =>
+        .addText((t) => {
+          t.inputEl.type = "password";
           t.setPlaceholder("sk-…").setValue(this.plugin.settings.ragApiKey).onChange(async (v) => {
             this.plugin.settings.ragApiKey = v.trim();
             await this.plugin.saveSettings();
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("嵌入模型 / 重排模型")
         .addText((t) =>
@@ -752,12 +779,13 @@ class WorkbenchSettingTab extends PluginSettingTab {
       new Setting(containerEl)
         .setName("令牌")
         .setDesc("网关信任本机回环，可保留默认")
-        .addText((t) =>
+        .addText((t) => {
+          t.inputEl.type = "password";
           t.setValue(this.plugin.settings.decisionToken).onChange(async (v) => {
             this.plugin.settings.decisionToken = v.trim() || "magpie";
             await this.plugin.saveSettings();
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("闪念自动归类")
         .setDesc("快速闪念写入后，内部调用决策接口判断应归入哪个区，结果只做提示不自动移动")
@@ -817,13 +845,14 @@ class WorkbenchSettingTab extends PluginSettingTab {
       new Setting(containerEl)
         .setName("OpenWeather API Key")
         .setDesc("openweathermap.org 注册后获取，缓存 30 分钟")
-        .addText((t) =>
+        .addText((t) => {
+          t.inputEl.type = "password";
           t.setPlaceholder("粘贴 Key").setValue(this.plugin.settings.weatherApiKey || "").onChange(async (v) => {
             this.plugin.settings.weatherApiKey = v.trim();
             await this.plugin.saveSettings();
             this.plugin.refreshWorkbenchViews();
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("城市")
         .setDesc("OpenWeather 城市名，例如 Yangling,CN")
@@ -869,16 +898,70 @@ class WorkbenchSettingTab extends PluginSettingTab {
       new Setting(containerEl).setName("多维表格").setHeading();
       new Setting(containerEl)
         .setName("新建工作表目录")
-        .addText((t) =>
+        .addText((t) => {
+          new VaultPathSuggest(this.app, t.inputEl, "folder");
           t.setValue(this.plugin.settings.basesFolder || "vault/工作台").onChange(async (v) => {
             this.plugin.settings.basesFolder = v.trim() || "vault/工作台";
             await this.plugin.saveSettings();
-          })
-        );
+          });
+        });
     }
 
-    // ── 十四点七、调试与性能 ──
-    new Setting(containerEl).setName("ZotFlow 与 Linter 扩展").setHeading();
+    // ── 十四点七、Zotero 原生 API 与 Linter 扩展 ──
+    new Setting(containerEl).setName("Zotero 原生 API 与 Linter 扩展").setHeading();
+    new Setting(containerEl)
+      .setName("Zotero API Key")
+      .setDesc("zotero.org/settings/keys 生成（允许读取文库）")
+      .addText((t) => {
+        t.inputEl.type = "password";
+        t.setPlaceholder("粘贴 Zotero API Key").setValue(this.plugin.settings.zoteroApiKey || "").onChange(async (v) => {
+          this.plugin.settings.zoteroApiKey = v.trim();
+          await this.plugin.saveSettings();
+        });
+      });
+    new Setting(containerEl)
+      .setName("Zotero 用户 / 群组 ID")
+      .setDesc("zotero.org/settings/keys 页面上方的数字 ID")
+      .addText((t) =>
+        t.setPlaceholder("例如 1234567").setValue(this.plugin.settings.zoteroUserId || "").onChange(async (v) => {
+          this.plugin.settings.zoteroUserId = v.trim();
+          await this.plugin.saveSettings();
+        })
+      );
+    new Setting(containerEl)
+      .setName("Zotero 库类型")
+      .addDropdown((d) => {
+        d.addOption("user", "个人库 (users)");
+        d.addOption("group", "群组库 (groups)");
+        d.setValue(this.plugin.settings.zoteroLibraryType || "user");
+        d.onChange(async (v) => {
+          this.plugin.settings.zoteroLibraryType = v;
+          await this.plugin.saveSettings();
+        });
+      });
+    new Setting(containerEl)
+      .setName("Zotero 文献笔记导入目录")
+      .addText((t) => {
+        new VaultPathSuggest(this.app, t.inputEl, "folder");
+        t.setPlaceholder("vault/文献笔记").setValue(this.plugin.settings.zoteroImportFolder || "vault/文献笔记").onChange(async (v) => {
+          this.plugin.settings.zoteroImportFolder = v.trim() || "vault/文献笔记";
+          await this.plugin.saveSettings();
+        });
+      });
+    new Setting(containerEl)
+      .setName("默认行内引用格式")
+      .addDropdown((d) => {
+        d.addOption("author-year", "Author (Year)");
+        d.addOption("pandoc", "Pandoc [@citekey]");
+        d.addOption("wikilink", "Wikilink [[key|Author (Year)]]");
+        d.addOption("footnote", "脚注 [^citekey]");
+        d.addOption("latex", "LaTeX \\cite{citekey}");
+        d.setValue(this.plugin.settings.zoteroCitationStyle || "author-year");
+        d.onChange(async (v) => {
+          this.plugin.settings.zoteroCitationStyle = v;
+          await this.plugin.saveSettings();
+        });
+      });
     new Setting(containerEl)
       .setName("Zotero 桌面本地 API 回退")
       .setDesc("云端 API 未配置或不可达时，自动尝试 Zotero 桌面端 127.0.0.1:23119")
@@ -926,7 +1009,57 @@ class WorkbenchSettingTab extends PluginSettingTab {
         })
       );
 
-    new Setting(containerEl).setName("调试与性能").setHeading();
+    new Setting(containerEl).setName("Go 混合内核与调试性能").setHeading();
+    new Setting(containerEl)
+      .setName("Go 引擎调度模式")
+      .setDesc("auto 优先尝试 workbench.wasm -> workbenchd -> 原生 TS 回退")
+      .addDropdown((d) => {
+        d.addOption("auto", "自动 (WASM -> Daemon -> TS)");
+        d.addOption("wasm", "仅 Go WASM");
+        d.addOption("daemon", "仅本地 workbenchd 守护进程");
+        d.addOption("ts-fallback", "仅原生 TypeScript");
+        d.setValue(this.plugin.settings.goEngineMode || "auto");
+        d.onChange(async (v) => {
+          this.plugin.settings.goEngineMode = v;
+          await this.plugin.saveSettings();
+          require("./core/goBridge").resetGoBridgeCircuit();
+        });
+      });
+    new Setting(containerEl)
+      .setName("Go Daemon 地址")
+      .setDesc("本地 workbenchd HTTP 服务地址（默认 http://127.0.0.1:27124）")
+      .addText((t) =>
+        t.setPlaceholder("http://127.0.0.1:27124").setValue(this.plugin.settings.goDaemonUrl || "http://127.0.0.1:27124").onChange(async (v) => {
+          this.plugin.settings.goDaemonUrl = v.trim() || "http://127.0.0.1:27124";
+          await this.plugin.saveSettings();
+          require("./core/goBridge").resetGoBridgeCircuit();
+        })
+      );
+    new Setting(containerEl)
+      .setName("Go Daemon 认证 Token（可选）")
+      .setDesc("对应 workbenchd 的 -token / OWB_DAEMON_TOKEN")
+      .addText((t) => {
+        t.inputEl.type = "password";
+        t.setPlaceholder("留空则不带 X-OWB-Token").setValue(this.plugin.settings.goDaemonToken || "").onChange(async (v) => {
+          this.plugin.settings.goDaemonToken = v.trim();
+          await this.plugin.saveSettings();
+          require("./core/goBridge").resetGoBridgeCircuit();
+        });
+      })
+      .addButton((b) =>
+        b.setButtonText("检测内核状态").onClick(async () => {
+          const bridge = require("./core/goBridge");
+          bridge.resetGoBridgeCircuit();
+          const resolved = await bridge.resolveGoEngine(this.app, this.plugin.settings, this.plugin.manifest?.id || "obsidian-workbench");
+          if (!resolved) {
+            new Notice("当前运行在 TS 回退模式（未检测到 workbench.wasm 或 workbenchd）", 6000);
+          } else if (resolved.mode === "wasm") {
+            new Notice(`Go WASM 内核已就绪 (${resolved.api.version})`, 5000);
+          } else {
+            new Notice(`Go 守护进程已连接：${resolved.url}`, 5000);
+          }
+        })
+      );
     new Setting(containerEl)
       .setName("显示渲染耗时面板")
       .setDesc("工作台底部输出 render/data/heat 各阶段耗时与缓存命中情况")
@@ -1013,13 +1146,13 @@ class WorkbenchSettingTab extends PluginSettingTab {
       new Setting(containerEl)
         .setName("导出输出目录")
         .setDesc("PDF / HTML / LaTeX 产物存放目录（默认 vault/导出）")
-        .addText((t) =>
+        .addText((t) => {
+          new VaultPathSuggest(this.app, t.inputEl, "folder");
           t.setValue(this.plugin.settings.quartoOutputFolder || "vault/导出").onChange(async (v) => {
             this.plugin.settings.quartoOutputFolder = v.trim() || "vault/导出";
             await this.plugin.saveSettings();
-            new VaultPathSuggest(this.app, t.inputEl, "folder");
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("默认 PDF 引擎")
         .addDropdown((d) => {
@@ -1059,7 +1192,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
       .addButton((b) =>
         b.setButtonText("立即重算").onClick(() => {
           for (const leaf of this.app.workspace.getLeavesOfType("owb-workbench-view")) {
-            if (leaf.view && leaf.view.invalidateHeat) leaf.view.invalidateHeat();
+            (leaf.view as any)?.invalidateHeat?.();
           }
           this.plugin.refreshWorkbenchViews();
           new Notice("缓存已清空");
@@ -1111,12 +1244,13 @@ class WorkbenchSettingTab extends PluginSettingTab {
         );
       new Setting(containerEl)
         .setName("自建应用 App Secret")
-        .addText((t) =>
+        .addText((t) => {
+          t.inputEl.type = "password";
           t.setPlaceholder("••••••••").setValue(this.plugin.settings.feishuAppSecret || "").onChange(async (v) => {
             this.plugin.settings.feishuAppSecret = v.trim();
             await this.plugin.saveSettings();
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("自定义机器人 Webhook URL")
         .setDesc("零应用审批快速推送工作台简报与 Git 摘要")
@@ -1128,12 +1262,13 @@ class WorkbenchSettingTab extends PluginSettingTab {
         );
       new Setting(containerEl)
         .setName("Webhook 签名密钥（可选）")
-        .addText((t) =>
+        .addText((t) => {
+          t.inputEl.type = "password";
           t.setPlaceholder("留空则不签名").setValue(this.plugin.settings.feishuWebhookSecret || "").onChange(async (v) => {
             this.plugin.settings.feishuWebhookSecret = v.trim();
             await this.plugin.saveSettings();
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("默认推送群聊 Chat ID")
         .addText((t) =>
@@ -1143,14 +1278,29 @@ class WorkbenchSettingTab extends PluginSettingTab {
           })
         );
       new Setting(containerEl)
-        .setName("飞书文档本地同步目录")
+        .setName("默认多维表格 App Token / Table ID")
+        .setDesc("用于飞书协同子页面预填 Bitable 同步目标")
         .addText((t) =>
+          t.setPlaceholder("App Token").setValue(this.plugin.settings.feishuBitableAppToken || "").onChange(async (v) => {
+            this.plugin.settings.feishuBitableAppToken = v.trim();
+            await this.plugin.saveSettings();
+          })
+        )
+        .addText((t) =>
+          t.setPlaceholder("Table ID").setValue(this.plugin.settings.feishuBitableTableId || "").onChange(async (v) => {
+            this.plugin.settings.feishuBitableTableId = v.trim();
+            await this.plugin.saveSettings();
+          })
+        );
+      new Setting(containerEl)
+        .setName("飞书文档本地同步目录")
+        .addText((t) => {
+          new VaultPathSuggest(this.app, t.inputEl, "folder");
           t.setValue(this.plugin.settings.feishuSyncFolder || "vault/飞书文档").onChange(async (v) => {
             this.plugin.settings.feishuSyncFolder = v.trim() || "vault/飞书文档";
             await this.plugin.saveSettings();
-            new VaultPathSuggest(this.app, t.inputEl, "folder");
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("Git 同步完成后自动推送飞书摘要")
         .addToggle((t) =>
@@ -1179,5 +1329,6 @@ class WorkbenchSettingTab extends PluginSettingTab {
 }
 
 export {
+  FEATURE_META,
   WorkbenchSettingTab
 };

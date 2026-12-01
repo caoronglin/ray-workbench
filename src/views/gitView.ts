@@ -1,47 +1,49 @@
-// @ts-nocheck -- 批3机械迁移: 类型化排入队列
 "use strict";
 
-import { ItemView, Notice, setIcon } from "obsidian";
+import { ItemView, Notice, setIcon, type TFile, type WorkspaceLeaf } from "obsidian";
 import { VIEW_TYPE_GIT } from "../constants";
 import { formatDate } from "../utils";
-import { DiffModal } from "../modals/gitModals";
-import { BranchModal } from "../modals/gitModals";
-import { RemoteModal } from "../modals/gitModals";
+import { DiffModal, BranchModal, RemoteModal } from "../modals/gitModals";
 import { generateCommitMessage } from "../services/aiService";
+import type { GitFileChange } from "../services/gitService";
 
 /**
  * 右侧边栏 Git 管理面板（v3.0）：
  * 支持分支切换/新建、远程配置向导、合并冲突一键解决、Stash 暂存栈、AI 提交信息生成与提交历史。
  */
 class GitPanelView extends ItemView {
-  constructor(leaf, plugin) {
+  plugin: any;
+  commitDraft: string;
+  busy: boolean;
+
+  constructor(leaf: WorkspaceLeaf, plugin: any) {
     super(leaf);
     this.plugin = plugin;
     this.commitDraft = "";
     this.busy = false;
   }
 
-  getViewType() {
+  getViewType(): string {
     return VIEW_TYPE_GIT;
   }
 
-  getDisplayText() {
+  getDisplayText(): string {
     return "Git 工作台";
   }
 
-  getIcon() {
+  getIcon(): string {
     return "git-branch";
   }
 
-  async onOpen() {
+  async onOpen(): Promise<void> {
     await this.render();
   }
 
-  async onClose() {
+  async onClose(): Promise<void> {
     this.contentEl.empty();
   }
 
-  async runAction(label, fn) {
+  async runAction(label: string, fn: () => Promise<void>): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     try {
@@ -49,13 +51,13 @@ class GitPanelView extends ItemView {
       await this.render();
       await this.plugin.updateGitStatusBar();
     } catch (err) {
-      new Notice(`${label}失败：${err.message}`, 6000);
+      new Notice(`${label}失败：${(err as Error)?.message || String(err)}`, 6000);
     } finally {
       this.busy = false;
     }
   }
 
-  async render() {
+  async render(): Promise<void> {
     const root = this.contentEl;
     const prevScrollTop = root.scrollTop;
     root.empty();
@@ -76,7 +78,7 @@ class GitPanelView extends ItemView {
     try {
       status = await git.getStatus();
     } catch (err) {
-      root.createDiv({ cls: "owb-empty", text: `Git 检测失败：${err.message}` });
+      root.createDiv({ cls: "owb-empty", text: `Git 检测失败：${(err as Error)?.message || String(err)}` });
       return;
     }
 
@@ -133,7 +135,7 @@ class GitPanelView extends ItemView {
     });
 
     const btnGroup = topBar.createDiv({ cls: "owb-git-actions" });
-    const addIconBtn = (iconName, label, handler) => {
+    const addIconBtn = (iconName: string, label: string, handler: () => void) => {
       const b = btnGroup.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
       setIcon(b, iconName);
       b.addEventListener("click", handler);
@@ -219,7 +221,7 @@ class GitPanelView extends ItemView {
           msgInput.value = msg;
           new Notice("已生成 AI 提交信息");
         } catch (err) {
-          new Notice(`AI 生成失败：${err.message}`, 6000);
+          new Notice(`AI 生成失败：${(err as Error)?.message || String(err)}`, 6000);
         } finally {
           aiBtn.disabled = false;
           aiBtn.setText("✨ AI 摘要");
@@ -324,14 +326,15 @@ class GitPanelView extends ItemView {
             const diff = await git.getCommitDiff(entry.hash);
             new DiffModal(this.app, `Commit ${entry.hash} · ${entry.subject}`, diff).open();
           } catch (err) {
-            new Notice(err.message);
+            new Notice((err as Error)?.message || String(err));
           }
         });
       }
     }
+    if (prevScrollTop > 0) requestAnimationFrame(() => { root.scrollTop = prevScrollTop; });
   }
 
-  renderChangeSection(root, title, items, isStaged) {
+  renderChangeSection(root: HTMLElement, title: string, items: GitFileChange[], isStaged: boolean): void {
     const git = this.plugin.gitService;
     const sec = root.createDiv({ cls: "owb-git-section" });
     const head = sec.createDiv({ cls: "owb-git-sec-head" });
@@ -365,10 +368,10 @@ class GitPanelView extends ItemView {
       const nameEl = row.createSpan({ cls: "owb-git-filepath", text: item.path, attr: { title: item.path } });
       nameEl.addEventListener("click", async () => {
         const file = this.app.vault.getAbstractFileByPath(item.path);
-        if (file) {
-          await this.app.workspace.getLeaf(false).openFile(file);
+        if (file && !(file as any).children) {
+          await this.app.workspace.getLeaf(false).openFile(file as TFile);
         } else {
-          const diff = await git.getDiff(item.path, isStaged).catch((e) => e.message);
+          const diff = await git.getDiff(item.path, isStaged).catch((e: Error) => e.message);
           new DiffModal(this.app, `Diff · ${item.path}`, diff).open();
         }
       });
@@ -378,7 +381,7 @@ class GitPanelView extends ItemView {
       const diffBtn = ops.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "查看 Diff" } });
       setIcon(diffBtn, "file-diff");
       diffBtn.addEventListener("click", async () => {
-        const diff = await git.getDiff(item.path, isStaged).catch((e) => e.message);
+        const diff = await git.getDiff(item.path, isStaged).catch((e: Error) => e.message);
         new DiffModal(this.app, `${isStaged ? "Staged " : ""}Diff · ${item.path}`, diff).open();
       });
 
@@ -401,7 +404,6 @@ class GitPanelView extends ItemView {
         );
       }
     }
-    if (prevScrollTop > 0) requestAnimationFrame(() => { root.scrollTop = prevScrollTop; });
   }
 }
 

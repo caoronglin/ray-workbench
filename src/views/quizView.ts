@@ -1,17 +1,39 @@
-// @ts-nocheck -- 批3机械迁移: 类型化排入队列
 "use strict";
 
-import { ItemView, Notice, normalizePath } from "obsidian";
+import { ItemView, Notice, normalizePath, type TFile, type WorkspaceLeaf } from "obsidian";
 import { VIEW_TYPE_QUIZ } from "../constants";
 import { renderSubNav } from "./subNav";
 import { formatDate, formatDuration, shuffleArray } from "../utils";
-import { parseMarkdownQuiz, updateMasterySM2, getDueOrWrongQuestions, formatWrongCalloutMarkdown } from "../services/quizEngine";
+import { parseMarkdownQuiz, updateMasterySM2, getDueOrWrongQuestions, formatWrongCalloutMarkdown, type QuizQuestion } from "../services/quizEngine";
+
+interface QuizSession {
+  mode: "all" | "flashcard" | "wrong";
+  queue: QuizQuestion[];
+  idx: number;
+  correct: number;
+  locked: boolean;
+  flipped: boolean;
+  finished: boolean;
+  lastRight?: boolean;
+  seconds?: number;
+  selected: Set<string>;
+  wrongItems: QuizQuestion[];
+  optOrder: string[];
+  startedAt: number;
+}
 
 /**
  * 原生 SM-2 互动自测视图：直接读取 Vault 内的 Markdown 题库，成绩与掌握度持久化在插件 data.json。
  */
 class QuizView extends ItemView {
-  constructor(leaf, plugin) {
+  plugin: any;
+  selectedFilePath: string;
+  parsed: { meta: { title: string; desc: string }; questions: QuizQuestion[] } | null;
+  selectedTag: string;
+  session: QuizSession | null;
+  _onKeyDown: (evt: KeyboardEvent) => void;
+
+  constructor(leaf: WorkspaceLeaf, plugin: any) {
     super(leaf);
     this.plugin = plugin;
     this.selectedFilePath = "";
@@ -21,28 +43,28 @@ class QuizView extends ItemView {
     this._onKeyDown = this._handleKeyDown.bind(this);
   }
 
-  getViewType() {
+  getViewType(): string {
     return VIEW_TYPE_QUIZ;
   }
 
-  getDisplayText() {
+  getDisplayText(): string {
     return "知识自测";
   }
 
-  getIcon() {
+  getIcon(): string {
     return "graduation-cap";
   }
 
-  async onOpen() {
+  async onOpen(): Promise<void> {
     this.registerDomEvent(document, "keydown", this._onKeyDown);
     await this.render();
   }
 
-  async onClose() {
+  async onClose(): Promise<void> {
     this.contentEl.empty();
   }
 
-  listQuizCandidateFiles() {
+  listQuizCandidateFiles(): TFile[] {
     const folder = (this.plugin.settings.quizFolder || "").replace(/^\/+|\/+$/g, "");
     const cfgDir = (this.app.vault && this.app.vault.configDir) || ".obsidian";
     const files = this.app.vault.getMarkdownFiles().filter(
@@ -52,17 +74,18 @@ class QuizView extends ItemView {
     return scoped.length ? scoped : files;
   }
 
-  async loadSelectedBank(filePath) {
+  async loadSelectedBank(filePath: string): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(filePath);
-    if (!file) {
+    if (!file || (file as any).children) {
       this.parsed = null;
       return;
     }
-    const text = await this.app.vault.cachedRead(file);
-    this.parsed = parseMarkdownQuiz(text, file.basename);
+    const tf = file as TFile;
+    const text = await this.app.vault.cachedRead(tf);
+    this.parsed = parseMarkdownQuiz(text, tf.basename);
   }
 
-  async render() {
+  async render(): Promise<void> {
     const root = this.contentEl;
     root.empty();
     root.addClass("owb-quiz-view");
@@ -110,7 +133,7 @@ class QuizView extends ItemView {
     const dueCount = getDueOrWrongQuestions(questions, store).length;
 
     const statRow = root.createDiv({ cls: "owb-stat-row" });
-    const addStat = (label, val) => {
+    const addStat = (label: string, val: string) => {
       const s = statRow.createDiv({ cls: "owb-stat" });
       s.createDiv({ cls: "owb-stat-label", text: label });
       s.createDiv({ cls: "owb-stat-val", text: val });
@@ -124,8 +147,8 @@ class QuizView extends ItemView {
     this.renderStage(root);
   }
 
-  renderStage(root) {
-    const stage = root.querySelector(".owb-quiz-stage");
+  renderStage(root: HTMLElement): void {
+    const stage = root.querySelector(".owb-quiz-stage") as HTMLElement | null;
     if (!stage) return;
     stage.empty();
 
@@ -146,16 +169,16 @@ class QuizView extends ItemView {
     }
   }
 
-  renderIntro(stage) {
-    const questions = this.parsed.questions;
+  renderIntro(stage: HTMLElement): void {
+    const questions = this.parsed!.questions;
     const store = this.plugin.settings.quizStore;
     const allTags = ["全部", ...new Set(questions.flatMap((q) => q.tags))];
     const filtered = this.selectedTag === "全部" ? questions : questions.filter((q) => q.tags.includes(this.selectedTag));
     const dueList = getDueOrWrongQuestions(filtered, store);
 
     const card = stage.createDiv({ cls: "owb-card owb-quiz-center" });
-    card.createEl("h3", { text: this.parsed.meta.title });
-    card.createEl("p", { cls: "owb-muted", text: this.parsed.meta.desc });
+    card.createEl("h3", { text: this.parsed!.meta.title });
+    card.createEl("p", { cls: "owb-muted", text: this.parsed!.meta.desc });
 
     if (allTags.length > 1) {
       const tagBar = card.createDiv({ cls: "owb-tag-row" });
@@ -172,7 +195,7 @@ class QuizView extends ItemView {
     }
 
     const optsRow = card.createDiv({ cls: "owb-quiz-opts-row" });
-    const mkToggle = (label, checked, onChange) => {
+    const mkToggle = (label: string, checked: boolean, onChange: (v: boolean) => void | Promise<void>) => {
       const lbl = optsRow.createEl("label", { cls: "owb-check-label" });
       const cb = lbl.createEl("input", { attr: { type: "checkbox" } });
       cb.checked = checked;
@@ -213,7 +236,7 @@ class QuizView extends ItemView {
     }
   }
 
-  startSession(list, mode) {
+  startSession(list: QuizQuestion[], mode: QuizSession["mode"]): void {
     const queue = this.plugin.settings.quizShuffleQuestions ? shuffleArray(list) : list.slice();
     this.session = {
       mode,
@@ -231,60 +254,61 @@ class QuizView extends ItemView {
     this.renderStage(this.contentEl);
   }
 
-  renderQuestion(stage) {
-    const q = this.session.queue[this.session.idx];
-    const total = this.session.queue.length;
-    if (this.session.mode === "flashcard" || q.type === "flashcard") {
+  renderQuestion(stage: HTMLElement): void {
+    const sess = this.session!;
+    const q = sess.queue[sess.idx];
+    const total = sess.queue.length;
+    if (sess.mode === "flashcard" || q.type === "flashcard") {
       this.renderFlashcard(stage, q, total);
       return;
     }
     const keys = Object.keys(q.options);
-    if (!this.session.optOrder.length) {
-      this.session.optOrder =
+    if (!sess.optOrder.length) {
+      sess.optOrder =
         this.plugin.settings.quizShuffleOptions && q.type !== "boolean" ? shuffleArray(keys) : keys;
     }
 
     const card = stage.createDiv({ cls: "owb-card" });
     const top = card.createDiv({ cls: "owb-quiz-qhead" });
-    top.createSpan({ text: `第 ${this.session.idx + 1} / ${total} 题` });
+    top.createSpan({ text: `第 ${sess.idx + 1} / ${total} 题` });
     const typeText = q.type === "multi" ? "多选" : q.type === "boolean" ? "判断" : "单选";
     top.createSpan({ cls: "owb-badge", text: typeText });
 
     const barTrack = card.createDiv({ cls: "owb-bar-track owb-quiz-progress" });
     const barFill = barTrack.createDiv({ cls: "owb-bar-fill" });
-    barFill.style.width = `${Math.round(((this.session.idx + (this.session.locked ? 1 : 0)) / total) * 100)}%`;
+    barFill.style.width = `${Math.round(((sess.idx + (sess.locked ? 1 : 0)) / total) * 100)}%`;
 
     card.createEl("p", { cls: "owb-quiz-stem", text: q.stem });
 
     const optList = card.createDiv({ cls: "owb-quiz-options" });
-    const dispMap = {};
-    this.session.optOrder.forEach((orig, i) => {
+    const dispMap: Record<string, string> = {};
+    sess.optOrder.forEach((orig, i) => {
       const disp = String.fromCharCode(65 + i);
       dispMap[orig] = disp;
       const btn = optList.createEl("button", { cls: "owb-quiz-opt" });
       btn.createSpan({ cls: "owb-opt-key", text: disp });
       btn.createSpan({ text: q.options[orig] });
 
-      if (this.session.locked) {
+      if (sess.locked) {
         btn.addClass("is-locked");
         if (q.ansList.includes(orig)) btn.addClass("is-correct");
-        else if (this.session.selected.has(orig)) btn.addClass("is-wrong");
-      } else if (this.session.selected.has(orig)) {
+        else if (sess.selected.has(orig)) btn.addClass("is-wrong");
+      } else if (sess.selected.has(orig)) {
         btn.addClass("is-selected");
       }
 
       btn.addEventListener("click", () => this.selectOption(orig));
     });
 
-    if (q.type === "multi" && !this.session.locked) {
+    if (q.type === "multi" && !sess.locked) {
       const submitRow = card.createDiv({ cls: "owb-modal-actions" });
       const submitBtn = submitRow.createEl("button", { cls: "mod-cta", text: "提交多选答案 (Enter)" });
-      submitBtn.disabled = this.session.selected.size === 0;
+      submitBtn.disabled = sess.selected.size === 0;
       submitBtn.addEventListener("click", () => this.finalizeCurrentQuestion());
     }
 
-    if (this.session.locked) {
-      const right = this.session.lastRight;
+    if (sess.locked) {
+      const right = sess.lastRight;
       const ansText = q.ansList.map((k) => dispMap[k] || k.toUpperCase()).join("、");
       const alert = card.createDiv({ cls: `owb-alert ${right ? "is-ok" : "is-err"}` });
       alert.createEl("strong", { text: right ? "✓ 回答正确" : `✕ 正确答案：${ansText}` });
@@ -292,7 +316,7 @@ class QuizView extends ItemView {
         alert.createDiv({ text: q.explain });
       }
       const nextRow = card.createDiv({ cls: "owb-modal-actions" });
-      const isLast = this.session.idx === total - 1;
+      const isLast = sess.idx === total - 1;
       const nextBtn = nextRow.createEl("button", {
         cls: "mod-cta",
         text: isLast ? "查看成绩 (Enter)" : "下一题 (Enter)"
@@ -301,15 +325,16 @@ class QuizView extends ItemView {
     }
   }
 
-  renderFlashcard(stage, q, total) {
+  renderFlashcard(stage: HTMLElement, q: QuizQuestion, total: number): void {
+    const sess = this.session!;
     const card = stage.createDiv({ cls: "owb-card owb-flashcard" });
     const top = card.createDiv({ cls: "owb-quiz-qhead" });
-    top.createSpan({ text: `第 ${this.session.idx + 1} / ${total} 张闪卡` });
+    top.createSpan({ text: `第 ${sess.idx + 1} / ${total} 张闪卡` });
     top.createSpan({ cls: "owb-badge", text: "闪卡记忆" });
 
     const barTrack = card.createDiv({ cls: "owb-bar-track owb-quiz-progress" });
     const barFill = barTrack.createDiv({ cls: "owb-bar-fill" });
-    barFill.style.width = `${Math.round(((this.session.idx + (this.session.flipped ? 1 : 0)) / total) * 100)}%`;
+    barFill.style.width = `${Math.round(((sess.idx + (sess.flipped ? 1 : 0)) / total) * 100)}%`;
 
     const front = card.createDiv({ cls: "owb-fc-front" });
     front.createEl("p", { cls: "owb-quiz-stem", text: q.stem });
@@ -317,10 +342,10 @@ class QuizView extends ItemView {
       front.createDiv({ cls: "owb-muted", text: q.tags.map((t) => "#" + t).join(" ") });
     }
 
-    if (!this.session.flipped) {
+    if (!sess.flipped) {
       const act = card.createDiv({ cls: "owb-modal-actions" });
       act.createEl("button", { cls: "mod-cta", text: "翻转查看答案 (Space)" }).addEventListener("click", () => {
-        this.session.flipped = true;
+        sess.flipped = true;
         this.renderStage(this.contentEl);
       });
     } else {
@@ -344,7 +369,7 @@ class QuizView extends ItemView {
     }
   }
 
-  async rateFlashcard(grade) {
+  async rateFlashcard(grade: number): Promise<void> {
     if (!this.session) return;
     const q = this.session.queue[this.session.idx];
     const right = grade >= 2;
@@ -356,7 +381,7 @@ class QuizView extends ItemView {
     await this.nextQuestion();
   }
 
-  selectOption(origKey) {
+  selectOption(origKey: string): void {
     if (!this.session || this.session.locked || this.session.finished) return;
     const q = this.session.queue[this.session.idx];
     if (q.type === "multi") {
@@ -418,26 +443,27 @@ class QuizView extends ItemView {
     await this.render();
   }
 
-  renderResult(stage) {
-    const total = this.session.queue.length;
-    const pct = Math.round((this.session.correct / total) * 100);
+  renderResult(stage: HTMLElement): void {
+    const sess = this.session!;
+    const total = sess.queue.length;
+    const pct = Math.round((sess.correct / total) * 100);
     const card = stage.createDiv({ cls: "owb-card owb-quiz-center" });
-    card.createDiv({ cls: "owb-quiz-score", text: `${this.session.correct} / ${total}` });
+    card.createDiv({ cls: "owb-quiz-score", text: `${sess.correct} / ${total}` });
     card.createEl("p", {
       cls: "owb-muted",
-      text: `正确率 ${pct}% · 用时 ${formatDuration(this.session.seconds)}`
+      text: `正确率 ${pct}% · 用时 ${formatDuration(sess.seconds || 1)}`
     });
 
     const btns = card.createDiv({ cls: "owb-quiz-btn-row" });
     const again = btns.createEl("button", { cls: "mod-cta", text: "再答一次" });
-    again.addEventListener("click", () => this.startSession(this.session.queue, this.session.mode));
+    again.addEventListener("click", () => this.startSession(sess.queue, sess.mode));
 
-    if (this.session.wrongItems.length) {
-      const retryW = btns.createEl("button", { text: `重练本次 ${this.session.wrongItems.length} 道错题` });
-      retryW.addEventListener("click", () => this.startSession(this.session.wrongItems, "wrong"));
+    if (sess.wrongItems.length) {
+      const retryW = btns.createEl("button", { text: `重练本次 ${sess.wrongItems.length} 道错题` });
+      retryW.addEventListener("click", () => this.startSession(sess.wrongItems, "wrong"));
 
       const exportW = btns.createEl("button", { text: "写入错题复盘笔记" });
-      exportW.addEventListener("click", () => this.exportWrongNote(this.session.wrongItems));
+      exportW.addEventListener("click", () => this.exportWrongNote(sess.wrongItems));
     }
 
     const back = btns.createEl("button", { text: "返回题库首页" });
@@ -447,29 +473,30 @@ class QuizView extends ItemView {
     });
   }
 
-  async exportWrongNote(wrongQuestions) {
+  async exportWrongNote(wrongQuestions: QuizQuestion[]): Promise<void> {
     const targetPath = normalizePath(this.plugin.settings.quizWrongExportPath || "notes/错题复盘.md");
     const callout = formatWrongCalloutMarkdown(
-      this.parsed.meta.title,
+      this.parsed!.meta.title,
       wrongQuestions,
       formatDate(new Date(), "YYYY-MM-DD")
     );
     const existing = this.app.vault.getAbstractFileByPath(targetPath);
-    if (!existing) {
+    if (!existing || (existing as any).children) {
       const dir = targetPath.includes("/") ? targetPath.slice(0, targetPath.lastIndexOf("/")) : "";
       if (dir && !this.app.vault.getAbstractFileByPath(dir)) {
         await this.app.vault.createFolder(dir);
       }
       await this.app.vault.create(targetPath, `---\ntags: [quiz/review]\n---\n\n${callout}`);
     } else {
-      await this.app.vault.process(existing, (c) => `${c.trimEnd()}\n\n${callout}`);
+      await this.app.vault.process(existing as TFile, (c) => `${c.trimEnd()}\n\n${callout}`);
     }
     new Notice(`已写入 ${wrongQuestions.length} 道错题到 ${targetPath}`);
   }
 
-  _handleKeyDown(evt) {
+  _handleKeyDown(evt: KeyboardEvent): void {
     if (!this.containerEl.isShown() || !this.session || this.session.finished) return;
-    if (evt.target && ["INPUT", "TEXTAREA", "SELECT"].includes(evt.target.tagName)) return;
+    const tag = (evt.target as HTMLElement | null)?.tagName;
+    if (tag && ["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
     const q = this.session.queue[this.session.idx];
     if (this.session.mode === "flashcard" || q.type === "flashcard") {
       if (!this.session.flipped && (evt.key === " " || evt.code === "Space" || evt.key === "Enter")) {

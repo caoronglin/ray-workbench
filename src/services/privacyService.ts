@@ -1,7 +1,6 @@
-// @ts-nocheck -- 批4机械迁移: 类型化排入队列
 "use strict";
 
-import { normalizePath, Notice } from "obsidian";
+import { normalizePath, Notice, type App, type TAbstractFile, type TFolder } from "obsidian";
 
 /**
  * 隐私区服务：
@@ -11,24 +10,36 @@ import { normalizePath, Notice } from "obsidian";
  * Obsidian 的 userIgnoreFilters 支持正则；变更后需重载（提示用户）。
  */
 
-function appJsonPath(app) {
+export interface PrivacySettings {
+  privacyFolder?: string;
+}
+
+export interface PrivacyStatus {
+  folder: string;
+  hidden: boolean;
+  gitExcluded: boolean;
+  fileCount: number;
+  pattern: string;
+}
+
+function appJsonPath(app: App): string {
   return (app && app.vault && app.vault.configDir ? app.vault.configDir : ".obsidian") + "/app.json";
 }
 
-async function readJson(adapter, path, fallback) {
+async function readJson<T extends Record<string, unknown>>(adapter: App["vault"]["adapter"], p: string, fallback: T): Promise<T> {
   try {
-    const raw = await adapter.read(path);
-    return raw ? JSON.parse(raw) : { ...fallback };
-  } catch (e) {
+    const raw = await adapter.read(p);
+    return raw ? (JSON.parse(raw) as T) : { ...fallback };
+  } catch {
     return { ...fallback };
   }
 }
 
-async function writeJson(adapter, path, obj) {
-  await adapter.write(path, JSON.stringify(obj, null, 2));
+async function writeJson(adapter: App["vault"]["adapter"], p: string, obj: unknown): Promise<void> {
+  await adapter.write(p, JSON.stringify(obj, null, 2));
 }
 
-function filterPatternFor(folder) {
+function filterPatternFor(folder: string): string {
   // userIgnoreFilters 是正则；对 vault/隐私 匹配目录本身与其下一切
   return "^" + folder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(/|$)";
 }
@@ -36,10 +47,10 @@ function filterPatternFor(folder) {
 /**
  * 当前锁定状态。
  */
-async function status(app, settings) {
+async function status(app: App, settings: PrivacySettings): Promise<PrivacyStatus> {
   const folder = (settings.privacyFolder || "").replace(/^\/+|\/+$/g, "");
   const adapter = app.vault.adapter;
-  const appJson = await readJson(adapter, appJsonPath(app), {});
+  const appJson = await readJson<{ userIgnoreFilters?: string[] }>(adapter, appJsonPath(app), {});
   const pattern = folder ? filterPatternFor(folder) : "";
   const filters = Array.isArray(appJson.userIgnoreFilters) ? appJson.userIgnoreFilters : [];
   const hidden = Boolean(pattern) && filters.some((f) => String(f).trim() === pattern);
@@ -47,25 +58,25 @@ async function status(app, settings) {
   try {
     const gi = await adapter.read(".gitignore");
     gitExcluded = Boolean(folder) && new RegExp("^" + folder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/?$", "m").test(gi);
-  } catch (e) {
+  } catch {
     /* no .gitignore */
   }
   const abs = folder ? app.vault.getAbstractFileByPath(normalizePath(folder)) : null;
-  const fileCount = abs && abs.children ? abs.children.length : 0;
+  const fileCount = abs && (abs as TFolder).children ? (abs as TFolder).children.length : 0;
   return { folder, hidden, gitExcluded, fileCount, pattern };
 }
 
 /**
  * 一键锁定/解锁。返回操作后的状态说明文本。
  */
-async function setHidden(app, settings, hidden) {
+async function setHidden(app: App, settings: PrivacySettings, hidden: boolean): Promise<PrivacyStatus> {
   const folder = (settings.privacyFolder || "").replace(/^\/+|\/+$/g, "");
   if (!folder) throw new Error("请先在设置中填写隐私区目录");
   const adapter = app.vault.adapter;
   const pattern = filterPatternFor(folder);
 
   // 1) Obsidian 索引隐身
-  const appJson = await readJson(adapter, appJsonPath(app), {});
+  const appJson = await readJson<{ userIgnoreFilters?: string[] }>(adapter, appJsonPath(app), {});
   const filters = Array.isArray(appJson.userIgnoreFilters) ? appJson.userIgnoreFilters.slice() : [];
   const idx = filters.findIndex((f) => String(f).trim() === pattern);
   if (hidden && idx < 0) filters.push(pattern);
@@ -77,7 +88,7 @@ async function setHidden(app, settings, hidden) {
   let gi = "";
   try {
     gi = await adapter.read(".gitignore");
-  } catch (e) {
+  } catch {
     gi = "";
   }
   const lineRe = new RegExp("^" + folder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/?\\s*$", "m");
@@ -103,7 +114,7 @@ async function setHidden(app, settings, hidden) {
 /**
  * 确保隐私区目录存在（首次使用时创建，并放一份说明文件）。
  */
-async function ensureFolder(app, settings) {
+async function ensureFolder(app: App, settings: PrivacySettings): Promise<TAbstractFile | null> {
   const folder = (settings.privacyFolder || "").replace(/^\/+|\/+$/g, "");
   if (!folder) throw new Error("请先在设置中填写隐私区目录");
   const abs = app.vault.getAbstractFileByPath(normalizePath(folder));

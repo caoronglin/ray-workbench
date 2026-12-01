@@ -1,22 +1,65 @@
-// @ts-nocheck -- 渐进迁移: 语法已迁 TS, 类型化排入后续批次
 "use strict";
 
-const { execFile } = require("child_process");
-const { promisify } = require("util");
+const { execFile } = require("child_process") as typeof import("child_process");
+const { promisify } = require("util") as typeof import("util");
 
 const execFileAsync = promisify(execFile);
+
+export interface GitFileChange {
+  path: string;
+  status: string;
+  origPath: string | null;
+}
+
+export interface GitStatusResult {
+  isRepo: boolean;
+  branch: string;
+  upstream: string;
+  ahead: number;
+  behind: number;
+  conflicts: GitFileChange[];
+  staged: GitFileChange[];
+  unstaged: GitFileChange[];
+}
+
+export interface GitBranchInfo {
+  name: string;
+  current: boolean;
+}
+
+export interface GitStashEntry {
+  ref: string;
+  relativeTime: string;
+  message: string;
+}
+
+export interface GitRemoteEntry {
+  name: string;
+  url: string;
+}
+
+export interface GitLogEntry {
+  hash: string;
+  relativeTime: string;
+  author: string;
+  subject: string;
+}
 
 /**
  * 零 Shell 注入的本地 Git 服务封装（支持中文路径、Stash 暂存栈、远程管理与冲突一键解决）。
  */
 class GitService {
-  constructor(vaultPath, options = {}) {
+  vaultPath: string;
+  gitBinary: string;
+  timeoutMs: number;
+
+  constructor(vaultPath: string, options: { gitBinary?: string; timeoutMs?: number } = {}) {
     this.vaultPath = vaultPath;
     this.gitBinary = options.gitBinary || "git";
     this.timeoutMs = options.timeoutMs || 30000;
   }
 
-  async exec(args) {
+  async exec(args: string[]): Promise<{ stdout: string; stderr: string }> {
     if (!this.vaultPath) {
       throw new Error("当前环境无法获取本地 Vault 路径（仅支持桌面端）");
     }
@@ -29,13 +72,13 @@ class GitService {
         windowsHide: true
       });
       return { stdout: stdout || "", stderr: stderr || "" };
-    } catch (err) {
+    } catch (err: any) {
       const detail = (err && (err.stderr || err.stdout || err.message)) || String(err);
-      throw new Error(`git ${args[0]} 失败: ${detail.trim()}`);
+      throw new Error(`git ${args[0]} 失败: ${String(detail).trim()}`);
     }
   }
 
-  async isGitRepo() {
+  async isGitRepo(): Promise<boolean> {
     try {
       const { stdout } = await this.exec(["rev-parse", "--is-inside-work-tree"]);
       return stdout.trim() === "true";
@@ -44,11 +87,11 @@ class GitService {
     }
   }
 
-  async initRepo() {
+  async initRepo(): Promise<void> {
     await this.exec(["init"]);
   }
 
-  async getStatus() {
+  async getStatus(): Promise<GitStatusResult> {
     const isRepo = await this.isGitRepo();
     if (!isRepo) {
       return {
@@ -67,15 +110,15 @@ class GitService {
     return GitService.parsePorcelainZ(stdout);
   }
 
-  static parsePorcelainZ(raw) {
+  static parsePorcelainZ(raw: string): GitStatusResult {
     const tokens = raw.split("\0");
     let branch = "HEAD";
     let upstream = "";
     let ahead = 0;
     let behind = 0;
-    const conflicts = [];
-    const staged = [];
-    const unstaged = [];
+    const conflicts: GitFileChange[] = [];
+    const staged: GitFileChange[] = [];
+    const unstaged: GitFileChange[] = [];
 
     let i = 0;
     if (tokens.length > 0 && tokens[0].startsWith("## ")) {
@@ -135,7 +178,7 @@ class GitService {
   }
 
   // ── 分支操作 ──
-  async listBranches() {
+  async listBranches(): Promise<GitBranchInfo[]> {
     const { stdout } = await this.exec(["branch", "--format=%(refname:short)\t%(HEAD)"]);
     return stdout
       .split(/\r?\n/)
@@ -146,13 +189,13 @@ class GitService {
       });
   }
 
-  async checkoutBranch(branchName) {
+  async checkoutBranch(branchName: string): Promise<void> {
     const clean = String(branchName || "").trim();
     if (!clean) throw new Error("分支名不能为空");
     await this.exec(["checkout", clean]);
   }
 
-  async createBranch(branchName) {
+  async createBranch(branchName: string): Promise<void> {
     const clean = String(branchName || "").trim();
     if (!clean || /[\s~^:?*\[\\]/.test(clean)) {
       throw new Error("分支名包含非法字符或空格");
@@ -161,15 +204,15 @@ class GitService {
   }
 
   // ── 暂存 / 提交 / 同步 ──
-  async stageFile(filePath) {
+  async stageFile(filePath: string): Promise<void> {
     await this.exec(["add", "--", filePath]);
   }
 
-  async stageAll() {
+  async stageAll(): Promise<void> {
     await this.exec(["add", "-A"]);
   }
 
-  async unstageFile(filePath) {
+  async unstageFile(filePath: string): Promise<void> {
     try {
       await this.exec(["restore", "--staged", "--", filePath]);
     } catch {
@@ -177,7 +220,7 @@ class GitService {
     }
   }
 
-  async unstageAll() {
+  async unstageAll(): Promise<void> {
     try {
       await this.exec(["reset", "HEAD"]);
     } catch {
@@ -185,7 +228,7 @@ class GitService {
     }
   }
 
-  async discardFile(filePath, isUntracked = false) {
+  async discardFile(filePath: string, isUntracked = false): Promise<void> {
     if (isUntracked) {
       await this.exec(["clean", "-f", "--", filePath]);
     } else {
@@ -193,7 +236,7 @@ class GitService {
     }
   }
 
-  async resolveConflict(filePath, side) {
+  async resolveConflict(filePath: string, side: "ours" | "theirs"): Promise<void> {
     if (side !== "ours" && side !== "theirs") {
       throw new Error("side 必须为 ours 或 theirs");
     }
@@ -201,30 +244,30 @@ class GitService {
     await this.exec(["add", "--", filePath]);
   }
 
-  async commit(message) {
+  async commit(message: string): Promise<string> {
     const clean = String(message || "").trim();
     if (!clean) throw new Error("提交信息不能为空");
     const { stdout } = await this.exec(["commit", "-m", clean]);
     return stdout.trim();
   }
 
-  async pull() {
+  async pull(): Promise<string> {
     const { stdout } = await this.exec(["pull", "--rebase", "--autostash"]);
     return stdout.trim();
   }
 
-  async push() {
+  async push(): Promise<string> {
     const { stdout } = await this.exec(["push"]);
     return stdout.trim();
   }
 
-  async pushSetUpstream(remote, branch) {
+  async pushSetUpstream(remote: string, branch: string): Promise<string> {
     const { stdout } = await this.exec(["push", "-u", remote, branch]);
     return stdout.trim();
   }
 
   // ── Stash 暂存栈 ──
-  async listStashes() {
+  async listStashes(): Promise<GitStashEntry[]> {
     try {
       const { stdout } = await this.exec(["stash", "list", "--pretty=format:%gd\x1f%ar\x1f%s"]);
       if (!stdout.trim()) return [];
@@ -240,28 +283,28 @@ class GitService {
     }
   }
 
-  async stashPush(message = "") {
+  async stashPush(message = ""): Promise<string> {
     const args = ["stash", "push", "-u"];
     if (message.trim()) args.push("-m", message.trim());
     const { stdout } = await this.exec(args);
     return stdout.trim();
   }
 
-  async stashPop(ref = "stash@{0}") {
+  async stashPop(ref = "stash@{0}"): Promise<string> {
     const { stdout } = await this.exec(["stash", "pop", ref]);
     return stdout.trim();
   }
 
-  async stashDrop(ref = "stash@{0}") {
+  async stashDrop(ref = "stash@{0}"): Promise<string> {
     const { stdout } = await this.exec(["stash", "drop", ref]);
     return stdout.trim();
   }
 
   // ── 远程仓库配置 ──
-  async listRemotes() {
+  async listRemotes(): Promise<GitRemoteEntry[]> {
     try {
       const { stdout } = await this.exec(["remote", "-v"]);
-      const map = new Map();
+      const map = new Map<string, string>();
       for (const line of stdout.split(/\r?\n/).filter(Boolean)) {
         const m = line.match(/^(\S+)\s+(\S+)\s+\((fetch|push)\)$/);
         if (m && !map.has(m[1])) {
@@ -274,7 +317,7 @@ class GitService {
     }
   }
 
-  async setRemote(name, url) {
+  async setRemote(name: string, url: string): Promise<void> {
     const cleanName = String(name || "origin").trim();
     const cleanUrl = String(url || "").trim();
     if (!cleanName || !cleanUrl) throw new Error("远程名称与 URL 不能为空");
@@ -286,18 +329,18 @@ class GitService {
     }
   }
 
-  async removeRemote(name) {
+  async removeRemote(name: string): Promise<void> {
     await this.exec(["remote", "remove", name]);
   }
 
   // ── Diff 与历史 ──
-  async getDiff(filePath, staged = false) {
+  async getDiff(filePath: string, staged = false): Promise<string> {
     const args = staged ? ["diff", "--cached", "--", filePath] : ["diff", "--", filePath];
     const { stdout } = await this.exec(args);
     return stdout || "（无文本差异，可能是新增未暂存文件或二进制文件）";
   }
 
-  async getDiffForAI(maxChars = 6000) {
+  async getDiffForAI(maxChars = 6000): Promise<string> {
     const staged = await this.exec(["diff", "--cached", "--stat", "--patch"]).then((r) => r.stdout).catch(() => "");
     let text = staged.trim();
     if (!text) {
@@ -311,12 +354,12 @@ class GitService {
     return text.slice(0, maxChars);
   }
 
-  async getCommitDiff(hash) {
+  async getCommitDiff(hash: string): Promise<string> {
     const { stdout } = await this.exec(["show", "--stat", "--patch", "--no-color", hash]);
     return stdout;
   }
 
-  async getLog(limit = 15) {
+  async getLog(limit = 15): Promise<GitLogEntry[]> {
     try {
       const { stdout } = await this.exec([
         "log",
@@ -336,7 +379,7 @@ class GitService {
     }
   }
 
-  async listTrackedSensitiveFiles(candidates) {
+  async listTrackedSensitiveFiles(candidates: string[]): Promise<string[]> {
     if (!candidates.length) return [];
     try {
       const { stdout } = await this.exec(["ls-files", "--", ...candidates]);

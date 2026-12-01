@@ -1,7 +1,6 @@
-// @ts-nocheck -- 批2机械迁移: 类型化排入队列
 "use strict";
 
-import { Modal, Notice, Setting } from "obsidian";
+import { Modal, Notice, Setting, type App } from "obsidian";
 import { engineInfo, collectImages, convertFiles, saveImage, assetDirFor, SUPPORTED_OUT, DEFAULT_FORMAT } from "../services/imageService";
 import { fmtSize } from "./attachmentModal";
 
@@ -9,13 +8,21 @@ import { fmtSize } from "./attachmentModal";
  * 图片工具：引擎状态 + 粘贴/选择上传存档 + 批量格式转换与压缩。
  */
 class ImageToolsModal extends Modal {
-  constructor(app, plugin) {
-    super(app, plugin);
+  plugin: any;
+  format: string;
+  quality: number;
+  maxWidth: number;
+  scanScope: string;
+  progress: string;
+  lastResults: any[] | null;
+
+  constructor(app: App, plugin: any) {
+    super(app);
     this.plugin = plugin;
     this.format = DEFAULT_FORMAT; // avif
     this.quality = 60;            // AVIF 60 ≈ WebP 82 的观感
     this.maxWidth = 1600;
-    this.scope = "";
+    this.scanScope = "";
     this.progress = "";
     this.lastResults = null;
   }
@@ -72,7 +79,7 @@ class ImageToolsModal extends Modal {
     });
     upRow.createDiv({
       cls: "owb-muted",
-      text: `落盘目录 ${assetDirFor()} · 可直接把图片拖进此弹窗`
+      text: `落盘目录 ${assetDirFor(new Date())} · 可直接把图片拖进此弹窗`
     });
 
     // 拖放
@@ -119,8 +126,8 @@ class ImageToolsModal extends Modal {
       .setName("扫描范围")
       .setDesc("留空 = 全库；或填 assets / notes/生信实验 等目录前缀")
       .addText((t) => {
-        t.setPlaceholder("assets");
-        t.onChange((v) => (this.scope = v.trim()));
+        t.setPlaceholder("assets").setValue(this.scanScope);
+        t.onChange((v) => (this.scanScope = v.trim()));
       });
 
     const runRow = contentEl.createDiv({ cls: "owb-img-row" });
@@ -135,8 +142,8 @@ class ImageToolsModal extends Modal {
     if (this.lastResults) this.renderResults(contentEl, this.lastResults);
   }
 
-  async uploadFiles(files) {
-    const out = [];
+  async uploadFiles(files: File[]) {
+    const out: any[] = [];
     try {
       for (const f of files) {
         const res = await saveImage(this.app, f, {
@@ -148,29 +155,29 @@ class ImageToolsModal extends Modal {
         out.push(res);
       }
       new Notice(
-        `已存档 ${out.length} 张 → ${assetDirFor()}（引擎 ${out[0] ? out[0].engine : "-"}）`,
+        `已存档 ${out.length} 张 → ${assetDirFor(new Date())}（引擎 ${out[0] ? out[0].engine : "-"}）`,
         6000
       );
       // 在当前笔记光标处插入嵌入
       const leaf = this.app.workspace.getMostRecentLeaf();
-      if (leaf && leaf.view && typeof leaf.view.editor !== "undefined" && leaf.view.editor) {
+      if (leaf && leaf.view && typeof (leaf.view as any).editor !== "undefined" && (leaf.view as any).editor) {
         const link = out.map((r) => `![[${r.path}]]`).join("\n");
-        leaf.view.editor.replaceSelection(link);
+        (leaf.view as any).editor.replaceSelection(link);
       }
     } catch (e) {
-      new Notice("上传失败：" + e.message, 8000);
+      new Notice("上传失败：" + (e as Error)?.message, 8000);
     }
   }
 
   preview() {
-    const imgs = collectImages(this.app, this.scope);
-    const total = imgs.reduce((s, f) => s + (f.stat ? f.stat.size : 0), 0);
+    const imgs = collectImages(this.app, this.scanScope);
+    const total = imgs.reduce((s: number, f: any) => s + (f.stat ? f.stat.size : 0), 0);
     this.progress = `范围内可转换图片 ${imgs.length} 个，合计 ${fmtSize(total)}`;
     this.render();
   }
 
   async run() {
-    const imgs = collectImages(this.app, this.scope);
+    const imgs = collectImages(this.app, this.scanScope);
     if (!imgs.length) {
       new Notice("该范围内没有可转换的图片");
       return;
@@ -186,21 +193,21 @@ class ImageToolsModal extends Modal {
         maxWidth: this.maxWidth,
         skipSameFormat: true
       },
-      (done, total, path) => {
-        this.progress = `转换中 ${done}/${total} · ${path}`;
+      (done: number, total: number, p: string) => {
+        this.progress = `转换中 ${done}/${total} · ${p}`;
         const el = this.contentEl.querySelector(".owb-img-progress");
         if (el) el.setText(this.progress);
       }
     );
     this.lastResults = results;
-    const ok = results.filter((r) => !r.error && !r.skipped);
-    const saved = ok.reduce((s, r) => s + (r.saved || 0), 0);
+    const ok = results.filter((r: any) => !r.error && !r.skipped);
+    const saved = ok.reduce((s: number, r: any) => s + (r.saved || 0), 0);
     this.progress = `完成：转换 ${ok.length} 个，节省 ${fmtSize(saved)}`;
     new Notice(this.progress, 8000);
     this.render();
   }
 
-  renderResults(container, results) {
+  renderResults(container: HTMLElement, results: any[]) {
     const ok = results.filter((r) => !r.error && !r.skipped);
     const skipped = results.filter((r) => r.skipped);
     const failed = results.filter((r) => r.error);

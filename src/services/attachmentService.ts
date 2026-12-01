@@ -1,7 +1,28 @@
-// @ts-nocheck -- 渐进迁移: 语法已迁 TS, 类型化排入后续批次
 "use strict";
 
-import { normalizePath } from "obsidian";
+import { Notice, normalizePath, type App, type TFile } from "obsidian";
+import { storeByHash, type DupGroup, type HashIndex } from "./hashService";
+
+export interface AttachmentRef {
+  raw: string;
+  target: string;
+}
+
+export interface MissingAttachmentRef {
+  file: TFile;
+  raw: string;
+  target: string;
+}
+
+export interface OrganizePlanItem {
+  file: TFile;
+  dest: string;
+}
+
+export interface OrganizePlan {
+  items: OrganizePlanItem[];
+  bytes: number;
+}
 
 /**
  * 附件管理服务：
@@ -14,7 +35,7 @@ import { normalizePath } from "obsidian";
  */
 
 /** 安全解码：文件名里的裸 % 会让 decodeURIComponent 抛 URI malformed */
-function safeDecode(s) {
+function safeDecode(s: string): string {
   try {
     return decodeURIComponent(s);
   } catch (e) {
@@ -28,7 +49,7 @@ const ATTACHMENT_EXTS = new Set([
 ]);
 
 // 引用提取时的行内代码/围栏剥离
-function stripCode(text) {
+function stripCode(text: string): string {
   const out = [];
   let inFence = false;
   for (const line of text.split("\n")) {
@@ -46,11 +67,11 @@ function stripCode(text) {
  * 从一篇 md 的文本提取它引用的全部附件目标。
  * 返回 [{ raw, target }]，target 统一为不含路径的 basename（Obsidian 唯一解析语义）。
  */
-function extractAttachmentRefs(text) {
+function extractAttachmentRefs(text: string): AttachmentRef[] {
   const body = stripCode(text);
-  const refs = [];
-  const seen = new Set();
-  const push = (raw, target) => {
+  const refs: AttachmentRef[] = [];
+  const seen = new Set<string>();
+  const push = (raw: string, target: string) => {
     const t = String(target || "").trim();
     if (!t) return;
     if (seen.has(t + "|" + raw)) return;
@@ -63,22 +84,25 @@ function extractAttachmentRefs(text) {
     const inner = m[1].replace(/\\\|/g, "|").split("|")[0];
     const head = inner.split("#")[0].trim();
     if (!head) continue;
-    const base = head.split("/").pop();
-    if (ATTACHMENT_EXTS.has(base.split(".").pop().toLowerCase())) push(m[0], base);
+    const base = head.split("/").pop() || "";
+    const ext = (base.split(".").pop() || "").toLowerCase();
+    if (ATTACHMENT_EXTS.has(ext)) push(m[0], base);
   }
   // Markdown: ![alt](path) —— 不含 http(s) 与 data:
   for (const m of body.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)) {
     const p = m[2].trim().split(/\s+/)[0];
     if (/^(https?:|data:|mailto:|#)/i.test(p)) continue;
     const base = safeDecode(p.split("/").pop() || "");
-    if (ATTACHMENT_EXTS.has(base.split(".").pop().toLowerCase())) push(m[0], base);
+    const ext = (base.split(".").pop() || "").toLowerCase();
+    if (ATTACHMENT_EXTS.has(ext)) push(m[0], base);
   }
   // HTML: <img src="…">
   for (const m of body.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)) {
     const p = m[1].trim();
     if (/^(https?:|data:)/i.test(p)) continue;
     const base = safeDecode(p.split("/").pop() || "");
-    if (ATTACHMENT_EXTS.has(base.split(".").pop().toLowerCase())) push(m[0], base);
+    const ext = (base.split(".").pop() || "").toLowerCase();
+    if (ATTACHMENT_EXTS.has(ext)) push(m[0], base);
   }
   return refs;
 }
@@ -87,21 +111,21 @@ function extractAttachmentRefs(text) {
  * 全库体检：孤儿附件 / 坏引用 / 体积榜。
  * opts.progress 可选回调。
  */
-async function auditVault(app, opts) {
+async function auditVault(app: App, _opts?: { progress?: (done: number, total: number) => void }) {
   const allFiles = app.vault.getFiles();
-  const mdFiles = allFiles.filter((f) => f.extension === "md");
-  const attachments = allFiles.filter((f) => ATTACHMENT_EXTS.has(f.extension));
+  const mdFiles = allFiles.filter((f: TFile) => f.extension === "md");
+  const attachments = allFiles.filter((f: TFile) => ATTACHMENT_EXTS.has(f.extension));
 
   // basename → 附件文件（同名冲突记 ambiguous）
-  const byName = new Map();
-  const ambiguous = new Set();
+  const byName = new Map<string, string>();
+  const ambiguous = new Set<string>();
   for (const a of attachments) {
     if (byName.has(a.name)) ambiguous.add(a.name);
     byName.set(a.name, a.name);
   }
 
-  const referencedNames = new Set();
-  const missingRefs = []; // { file, raw, target }
+  const referencedNames = new Set<string>();
+  const missingRefs: MissingAttachmentRef[] = [];
   const cfgDir = (app.vault && app.vault.configDir) || ".obsidian";
   for (const md of mdFiles) {
     if (md.path.startsWith(cfgDir + "/") || md.path.startsWith(".obsidian/")) continue;
@@ -119,18 +143,18 @@ async function auditVault(app, opts) {
     }
   }
 
-  const orphans = attachments.filter((a) => !referencedNames.has(a.name));
+  const orphans = attachments.filter((a: TFile) => !referencedNames.has(a.name));
   const orphansAmbiguous = attachments.filter(
-    (a) => referencedNames.has(a.name) && ambiguous.has(a.name)
+    (a: TFile) => referencedNames.has(a.name) && ambiguous.has(a.name)
   );
 
   const sizeTop = attachments
-    .map((a) => ({ file: a, size: a.stat ? a.stat.size : 0 }))
+    .map((a: TFile) => ({ file: a, size: a.stat ? a.stat.size : 0 }))
     .sort((x, y) => y.size - x.size)
     .slice(0, 15);
 
-  const totalBytes = attachments.reduce((s, a) => s + (a.stat ? a.stat.size : 0), 0);
-  const orphanBytes = orphans.reduce((s, a) => s + (a.stat ? a.stat.size : 0), 0);
+  const totalBytes = attachments.reduce((s: number, a: TFile) => s + (a.stat ? a.stat.size : 0), 0);
+  const orphanBytes = orphans.reduce((s: number, a: TFile) => s + (a.stat ? a.stat.size : 0), 0);
 
   return {
     attachments,
@@ -148,7 +172,7 @@ async function auditVault(app, opts) {
  * 孤儿批量归档：移动到 4-存档/<日期>_孤儿附件/，并写 README。
  * files: TFile[]（由 UI 勾选）。返回移动成功的清单。
  */
-async function ensureParentFolder(app, filePath) {
+async function ensureParentFolder(app: App, filePath: string): Promise<void> {
   const idx = filePath.lastIndexOf("/");
   if (idx <= 0) return;
   const dir = normalizePath(filePath.slice(0, idx));
@@ -157,14 +181,14 @@ async function ensureParentFolder(app, filePath) {
   }
 }
 
-async function archiveOrphans(app, files, note) {
-  if (!files || !files.length) return { moved: [], failed: [] };
+async function archiveOrphans(app: App, files: TFile[], note?: string) {
+  if (!files || !files.length) return { moved: [] as Array<{ from: string; to: string }>, failed: [] as Array<{ file: TFile; error: string }> };
   const stamp = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
+  const pad = (n: number) => String(n).padStart(2, "0");
   const day = `${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())}`;
   const destDir = `4-存档/${day}_孤儿附件`;
-  const moved = [];
-  const failed = [];
+  const moved: Array<{ from: string; to: string }> = [];
+  const failed: Array<{ file: TFile; error: string }> = [];
   for (const f of files) {
     try {
       const dest = normalizePath(`${destDir}/${f.name}`);
@@ -173,8 +197,8 @@ async function archiveOrphans(app, files, note) {
       await ensureParentFolder(app, finalPath);
       await app.vault.rename(f, finalPath);
       moved.push({ from: f.path, to: finalPath });
-    } catch (e) {
-      failed.push({ file: f, error: String(e && e.message) });
+    } catch (e: unknown) {
+      failed.push({ file: f, error: e instanceof Error ? e.message : String(e) });
     }
   }
   if (moved.length) {
@@ -189,7 +213,7 @@ async function archiveOrphans(app, files, note) {
       "|---|---|"
     ];
     for (const m of moved) lines.push(`| ${m.from} | ${m.to} |`);
-    const existed = app.vault.getAbstractFileByPath(readmePath);
+    const existed = app.vault.getAbstractFileByPath(readmePath) as TFile | null;
     const content = lines.join("\n") + "\n";
     if (existed) {
       const old = await app.vault.read(existed);
@@ -205,14 +229,14 @@ async function archiveOrphans(app, files, note) {
  * 整理计划（不改动任何文件）：把散落在 assets/ 之外的附件收进 assets/<年-月>/。
  * 返回 { items: [{ file, dest }], bytes }
  */
-function planOrganize(app) {
-  let files = [];
+function planOrganize(app: App): OrganizePlan {
+  let files: TFile[] = [];
   try {
     files = app.vault.getFiles();
   } catch (e) {
     files = [];
   }
-  const items = [];
+  const items: OrganizePlanItem[] = [];
   let bytes = 0;
   for (const f of files) {
     const ext = String(f.extension || "").toLowerCase();
@@ -223,7 +247,7 @@ function planOrganize(app) {
     // 只为散落在库根或在笔记目录里的附件做归档
     if (parent && /^assets\//.test(parent)) continue;
     const d = f.stat && f.stat.mtime ? new Date(f.stat.mtime) : new Date();
-    const pad = (n) => String(n).padStart(2, "0");
+    const pad = (n: number) => String(n).padStart(2, "0");
     const dir = `assets/${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
     items.push({ file: f, dest: normalizePath(`${dir}/${f.name}`) });
     bytes += f.stat ? f.stat.size : 0;
@@ -236,10 +260,10 @@ function planOrganize(app) {
  * 说明：Obsidian 用文件名解析 [[name]]，移动后普通双链仍然有效；
  * 只有显式带路径的引用（![[assets/old/x.png]] 或 ![](old/x.png)）需要改写。
  */
-async function applyOrganize(app: any, plan: any, onProgress?: any) {
-  const moved = [];
-  const failed = [];
-  const rewrites = new Map(); // oldPath -> newPath
+async function applyOrganize(app: App, plan: OrganizePlan, onProgress?: (done: number, total: number) => void) {
+  const moved: Array<{ from: string; to: string }> = [];
+  const failed: Array<{ file: string; error: string }> = [];
+  const rewrites = new Map<string, string>(); // oldPath -> newPath
 
   for (const item of plan.items) {
     try {
@@ -253,15 +277,15 @@ async function applyOrganize(app: any, plan: any, onProgress?: any) {
       rewrites.set(item.file.path, dest);
       moved.push({ from: item.file.path, to: dest });
       if (onProgress) onProgress(moved.length, plan.items.length);
-    } catch (e) {
-      failed.push({ file: item.file.path, error: String(e && e.message) });
+    } catch (e: unknown) {
+      failed.push({ file: item.file.path, error: e instanceof Error ? e.message : String(e) });
     }
   }
 
   // 改写带路径的引用
   let touched = 0;
   if (rewrites.size) {
-    let mds = [];
+    let mds: TFile[] = [];
     try {
       mds = app.vault.getMarkdownFiles();
     } catch (e) {
@@ -290,7 +314,7 @@ async function applyOrganize(app: any, plan: any, onProgress?: any) {
   }
 
   if (moved.length) {
-    const pad = (n) => String(n).padStart(2, "0");
+    const pad = (n: number) => String(n).padStart(2, "0");
     const now = new Date();
     const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     const readme = normalizePath(`assets/整理记录-${day}.md`);
@@ -303,7 +327,7 @@ async function applyOrganize(app: any, plan: any, onProgress?: any) {
       "|---|---|"
     ];
     for (const m of moved) lines.push(`| ${m.from} | ${m.to} |`);
-    const existing = app.vault.getAbstractFileByPath(readme);
+    const existing = app.vault.getAbstractFileByPath(readme) as TFile | null;
     if (existing) {
       const oldText = await app.vault.read(existing);
       await app.vault.modify(existing, oldText + "\n\n" + lines.join("\n") + "\n");
@@ -324,14 +348,18 @@ async function applyOrganize(app: any, plan: any, onProgress?: any) {
  *   路径 = assets/<YY>/<MM>/<sha256 前 16 位>.<ext>
  *   同哈希已存在 → 直接复用，不重复写盘（去重）
  */
-async function saveAttachment(app, input, opts) {
+async function saveAttachment(
+  app: App,
+  input: ArrayBuffer | ArrayBufferView | Blob,
+  opts?: { name?: string; date?: Date; ext?: string; root?: string; index?: HashIndex }
+) {
   const o = opts || {};
   const name = o.name || `attachment-${Date.now()}`;
   const d = o.date || new Date();
-  let bytes;
+  let bytes: Uint8Array;
   if (input instanceof ArrayBuffer) bytes = new Uint8Array(input);
-  else if (input && input.buffer instanceof ArrayBuffer) bytes = new Uint8Array(input.buffer);
-  else if (input && typeof input.arrayBuffer === "function") bytes = new Uint8Array(await input.arrayBuffer());
+  else if (ArrayBuffer.isView(input)) bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  else if (input && typeof (input as Blob).arrayBuffer === "function") bytes = new Uint8Array(await (input as Blob).arrayBuffer());
   else throw new Error("无法识别的附件输入");
 
   const dot = name.lastIndexOf(".");
@@ -356,17 +384,17 @@ async function saveAttachment(app, input, opts) {
  *   2) 副本 vault.rename 归档到 4-存档/<日期>_重复附件/（移动不是删除，附 README）
  * 同名无路径的 wikilink（[[x.png]]）无需改动：副本移走后 Obsidian 自动解析到正本。
  */
-async function applyDedupe(app: any, groups: any, onProgress?: any) {
-  const pad = (n) => String(n).padStart(2, "0");
+async function applyDedupe(app: App, groups: DupGroup[], onProgress?: (done: number, total: number) => void) {
+  const pad = (n: number) => String(n).padStart(2, "0");
   const now = new Date();
   const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const archiveDir = `4-存档/${day}_重复附件`;
   let done = 0;
-  const moved = [];
-  const failed = [];
-  const touchedNotes = new Set();
+  const moved: Array<{ from: string; to: string; kept: string }> = [];
+  const failed: Array<{ file: string; error: string }> = [];
+  const touchedNotes = new Set<string>();
 
-  let mds = [];
+  let mds: TFile[] = [];
   try {
     mds = app.vault.getMarkdownFiles();
   } catch (e) {
@@ -376,7 +404,6 @@ async function applyDedupe(app: any, groups: any, onProgress?: any) {
   const totalDups = groups.reduce((s2, g2) => s2 + g2.dups.length, 0);
 
   for (const g of groups) {
-    const keepName = g.keep.file.name;
     const keepPath = g.keep.file.path;
     for (const dup of g.dups) {
       try {
@@ -429,8 +456,8 @@ async function applyDedupe(app: any, groups: any, onProgress?: any) {
         moved.push({ from: dupPath, to: dest, kept: keepPath });
         done += 1;
         if (onProgress) onProgress(done, totalDups);
-      } catch (e) {
-        failed.push({ file: dup.file.path, error: String((e && e.message) || e) });
+      } catch (e: unknown) {
+        failed.push({ file: dup.file.path, error: e instanceof Error ? e.message : String(e) });
       }
     }
   }
@@ -448,7 +475,7 @@ async function applyDedupe(app: any, groups: any, onProgress?: any) {
       "|---|---|---|"
     ];
     for (const m of moved) lines.push("| " + m.from + " | " + m.to + " | " + m.kept + " |");
-    const existing = app.vault.getAbstractFileByPath(readme);
+    const existing = app.vault.getAbstractFileByPath(readme) as TFile | null;
     if (existing) {
       const old = await app.vault.read(existing);
       await app.vault.modify(existing, old + "\n\n---\n\n" + lines.join("\n") + "\n");
@@ -460,7 +487,7 @@ async function applyDedupe(app: any, groups: any, onProgress?: any) {
   return { moved, failed, touched: touchedNotes.size };
 }
 
-function escapeRegExp(s) {
+function escapeRegExp(s: string): string {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
@@ -470,44 +497,46 @@ function escapeRegExp(s) {
  * png/jpg/jpeg 与 avif/webp），引用还挂在旧格式上，新格式成了孤儿。
  * 闭环：引用改写到新格式 → 旧原件归档到 4-存档/<日期>_转码原件/。
  */
-async function cleanupConvertPairs(app: any, onProgress?: any) {
+async function cleanupConvertPairs(app: App, onProgress?: (done: number, total: number) => void) {
   const OLD_EXTS = new Set(["png", "jpg", "jpeg"]);
   const NEW_EXTS = new Set(["avif", "webp"]);
-  let files = [];
+  let files: TFile[] = [];
   try {
     files = app.vault.getFiles();
   } catch (e) {
     return { pairs: [], moved: [], touched: 0 };
   }
   // basename → 两种格式文件
-  const byBase = new Map();
+  interface PairEntry { file: TFile; ext: string }
+  const byBase = new Map<string, PairEntry[]>();
   for (const f of files) {
     const ext = String(f.extension || "").toLowerCase();
     if (!OLD_EXTS.has(ext) && !NEW_EXTS.has(ext)) continue;
     if (f.path.startsWith("4-存档/")) continue;
     const key = f.parent ? f.parent.path + "/" + f.basename : f.basename;
     if (!byBase.has(key)) byBase.set(key, []);
-    byBase.get(key).push({ file: f, ext });
+    byBase.get(key)!.push({ file: f, ext });
   }
 
-  const pairs = [];
+  interface ConvertPair { dir: string; basename: string; old: PairEntry; fresh: PairEntry }
+  const pairs: ConvertPair[] = [];
   for (const [key, list] of byBase) {
     if (list.length < 2) continue;
     const olds = list.filter((x) => OLD_EXTS.has(x.ext));
     const news = list.filter((x) => NEW_EXTS.has(x.ext));
     if (olds.length === 1 && news.length >= 1) {
-      pairs.push({ dir: key.split("/").slice(0, -1).join("/"), basename: key.split("/").pop(), old: olds[0], fresh: news[0] });
+      pairs.push({ dir: key.split("/").slice(0, -1).join("/"), basename: key.split("/").pop() || "", old: olds[0], fresh: news[0] });
     }
   }
 
-  const pad = (n) => String(n).padStart(2, "0");
+  const pad = (n: number) => String(n).padStart(2, "0");
   const now = new Date();
   const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const archiveDir = `4-存档/${day}_转码原件`;
-  const moved = [];
-  const touchedNotes = new Set();
+  const moved: Array<{ from: string; to: string; refMigrated: boolean; now: string }> = [];
+  const touchedNotes = new Set<string>();
 
-  let mds = [];
+  let mds: TFile[] = [];
   try {
     mds = app.vault.getMarkdownFiles();
   } catch (e) {

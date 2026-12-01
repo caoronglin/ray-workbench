@@ -1,29 +1,15 @@
-// @ts-nocheck -- 渐进迁移: 语法已迁 TS, 类型化排入后续批次
 "use strict";
 
 import { ensureVaultFolder } from "../utils";
 
-import { normalizePath, Notice } from "obsidian";
-import { storeByHash } from "./hashService";
-
-/**
- * 图片服务：上传存档 + 格式转换 + 压缩。
- *
- * 转换引擎双轨（按可用性自动降级）：
- *   1. sharp（首选）：sharp.nodejs.cn —— 基于 libvips，支持 webp/avif/jpeg/png 与
- *      质量、尺寸、metadata。sharp 走 Node-API（ABI 稳定），Electron 下可加载，
- *      但需在插件目录本地安装：cd .obsidian/plugins/obsidian-workbench && pnpm add sharp
- *   2. Canvas（兜底）：浏览器 createImageBitmap + canvas.toBlob，支持 webp/jpeg/png，
- *      无原生依赖、零安装，但不支持 avif 与高质量重采样。
- *
- * 设计原则：没装 sharp 也必须能用；装了 sharp 自动启用全部能力。
- */
+import { normalizePath, Notice, type App, type TFile } from "obsidian";
+import { storeByHash, type HashIndex } from "./hashService";
 
 // AVIF 为默认输出格式（体积最小、Obsidian/Chromium 原生支持）
 const DEFAULT_FORMAT = "avif";
 const SUPPORTED_OUT = ["avif", "webp", "jpeg", "jpg", "png"];
 
-let sharpModule; // undefined = 未探测, null = 不可用
+let sharpModule: any; // undefined = 未探测, null = 不可用
 let sharpError = "";
 let pluginDir = ""; // 由 main.js 用 manifest.dir 注入（绝对路径）
 
@@ -31,20 +17,20 @@ let pluginDir = ""; // 由 main.js 用 manifest.dir 注入（绝对路径）
  * 注入插件绝对目录。Obsidian 的 require 解析基址不一定是插件目录，
  * 因此除常规 require 外，再用绝对路径兜底定位本地安装的 sharp。
  */
-function setPluginDir(dir) {
+function setPluginDir(dir: string): void {
   pluginDir = String(dir || "");
   sharpModule = undefined; // 允许重探
 }
 
-function loadSharp() {
+function loadSharp(): any {
   if (sharpModule !== undefined) return sharpModule;
-  const attempts = [];
+  const attempts: Array<() => any> = [];
   // 1) 常规解析（插件目录有 node_modules 时通常可命中）
   attempts.push(() => require("sharp"));
   // 2) 绝对路径兜底（必须是绝对路径，否则打包器会当相对模块解析并抛错）
   if (pluginDir && pluginDir.startsWith("/")) {
     attempts.push(() => {
-      const nodePath = require("path");
+      const nodePath = require("path") as typeof import("path");
       return require(nodePath.join(pluginDir, "node_modules", "sharp"));
     });
   }
@@ -54,14 +40,20 @@ function loadSharp() {
       sharpError = "";
       return sharpModule;
     } catch (e) {
-      sharpError = String((e && e.message) || e);
+      sharpError = String((e && (e as Error).message) || e);
     }
   }
   sharpModule = null;
   return sharpModule;
 }
 
-function engineInfo() {
+function engineInfo(): {
+  engine: "sharp" | "canvas";
+  sharpVersion: string | null;
+  libvips: string | null;
+  formats: string[];
+  error: string;
+} {
   const sharp = loadSharp();
   return {
     engine: sharp ? "sharp" : "canvas",
@@ -74,7 +66,7 @@ function engineInfo() {
   };
 }
 
-const MIME = {
+const MIME: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -85,12 +77,12 @@ const MIME = {
   svg: "image/svg+xml"
 };
 
-function extOf(name) {
+function extOf(name: string): string {
   const i = String(name).lastIndexOf(".");
   return i < 0 ? "" : name.slice(i + 1).toLowerCase();
 }
 
-function baseOf(name) {
+function baseOf(name: string): string {
   const i = String(name).lastIndexOf(".");
   return i < 0 ? name : name.slice(0, i);
 }
@@ -98,32 +90,32 @@ function baseOf(name) {
 /**
  * 归档目录：assets/<YYYY-MM>/（对齐 AGENTS.md「assets 是全库附件落盘位置」）
  */
-function assetDirFor(date) {
+function assetDirFor(date?: Date): string {
   const d = date || new Date();
-  const pad = (n) => String(n).padStart(2, "0");
+  const pad = (n: number) => String(n).padStart(2, "0");
   return `assets/${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 
-async function ensureFolder(app, path) {
-  return ensureVaultFolder(app, path);
+async function ensureFolder(app: App, dirPath: string): Promise<void> {
+  return ensureVaultFolder(app, dirPath);
 }
 
 /**
  * 上传/粘贴的图片存档：写入 assets/<YYYY-MM>/，可选转格式与重命名。
- * 入参：ArrayBuffer / Uint8Array / Blob / base64 dataURL 字符串。
- * 返回 { file, path, engine }
  */
-async function saveImage(app, input, opts) {
+async function saveImage(
+  app: App,
+  input: string | ArrayBuffer | ArrayBufferView | Blob,
+  opts?: { name?: string; format?: string; dir?: string; date?: Date; maxWidth?: number; quality?: number; index?: HashIndex }
+): Promise<{ file: TFile; path: string; engine: string; bytes: number; hash: string; reused: boolean }> {
   const o = opts || {};
   const name = o.name || `pasted-${Date.now()}.png`;
-  // 默认一律转 AVIF（o.format 显式传入其他格式时才例外）
   const targetExt = String(o.format || DEFAULT_FORMAT).toLowerCase();
   const dir = o.dir || assetDirFor(o.date);
   await ensureFolder(app, dir);
 
-  let bytes;
+  let bytes: Uint8Array;
   if (typeof input === "string") {
-    // dataURL 或 base64
     const comma = input.indexOf(",");
     const b64 = comma >= 0 ? input.slice(comma + 1) : input;
     const bin = atob(b64);
@@ -131,10 +123,10 @@ async function saveImage(app, input, opts) {
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   } else if (input instanceof ArrayBuffer) {
     bytes = new Uint8Array(input);
-  } else if (input && input.buffer instanceof ArrayBuffer) {
-    bytes = new Uint8Array(input.buffer);
-  } else if (input && typeof input.arrayBuffer === "function") {
-    bytes = new Uint8Array(await input.arrayBuffer());
+  } else if (ArrayBuffer.isView(input)) {
+    bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  } else if (input && typeof (input as Blob).arrayBuffer === "function") {
+    bytes = new Uint8Array(await (input as Blob).arrayBuffer());
   } else {
     throw new Error("无法识别的图片输入类型");
   }
@@ -144,7 +136,7 @@ async function saveImage(app, input, opts) {
   let engine = "none";
 
   const needConvert = targetExt !== extOf(name);
-  const needResize = o.maxWidth && o.maxWidth > 0;
+  const needResize = Boolean(o.maxWidth && o.maxWidth > 0);
   const needQuality = typeof o.quality === "number";
   if (needConvert || needResize || needQuality) {
     const conv = await convertBuffer(bytes, outExt, {
@@ -157,7 +149,6 @@ async function saveImage(app, input, opts) {
     engine = conv.engine;
   }
 
-  // v3.10: 内容寻址落盘 assets/<YY>/<MM>/<sha256-16>.<ext>，同内容自动去重
   const stored = await storeByHash(app, outBytes, {
     ext: outExt,
     date: o.date,
@@ -178,9 +169,12 @@ async function saveImage(app, input, opts) {
 
 /**
  * 单缓冲转换：sharp 可用走 sharp，否则 canvas。
- * 返回 { bytes: Uint8Array, ext, engine }
  */
-async function convertBuffer(bytes, srcExt, opts) {
+async function convertBuffer(
+  bytes: Uint8Array,
+  srcExt: string,
+  opts?: { format?: string; quality?: number; maxWidth?: number }
+): Promise<{ bytes: Uint8Array; ext: string; engine: "sharp" | "canvas" }> {
   const o = opts || {};
   const format = String(o.format || srcExt || "png").toLowerCase();
   if (!SUPPORTED_OUT.includes(format)) throw new Error(`不支持的目标格式：${format}`);
@@ -198,14 +192,15 @@ async function convertBuffer(bytes, srcExt, opts) {
     return { bytes: new Uint8Array(buf), ext: format === "jpeg" ? "jpg" : format, engine: "sharp" };
   }
 
-  // Canvas 兜底（仅渲染进程可用）
   if (typeof document === "undefined") throw new Error("当前环境无 Canvas，也无法加载 sharp");
   if (format === "avif") {
     throw new Error(
       "AVIF 需要 sharp（Canvas 无法编码 AVIF）。请执行：cd .obsidian/plugins/obsidian-workbench && pnpm add sharp，然后重启 Obsidian"
     );
   }
-  const blob = new Blob([bytes], { type: MIME[srcExt] || "image/png" });
+  const blobBytes = new Uint8Array(bytes.byteLength);
+  blobBytes.set(bytes);
+  const blob = new Blob([blobBytes], { type: MIME[srcExt] || "image/png" });
   const bitmap = await createImageBitmap(blob);
   const scale = o.maxWidth && bitmap.width > o.maxWidth ? o.maxWidth / bitmap.width : 1;
   const w = Math.max(1, Math.round(bitmap.width * scale));
@@ -213,12 +208,12 @@ async function convertBuffer(bytes, srcExt, opts) {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap, 0, 0, w, h);
   if (bitmap.close) bitmap.close();
   const mime = format === "webp" ? "image/webp" : format === "png" ? "image/png" : "image/jpeg";
-  const outBlob = await new Promise((resolve, reject) =>
+  const outBlob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("canvas.toBlob 失败"))), mime, o.quality == null ? 0.85 : (o.quality > 1 ? Math.min(1, o.quality / 100) : Math.max(0.05, o.quality)))
   );
   const arr = new Uint8Array(await outBlob.arrayBuffer());
@@ -226,12 +221,16 @@ async function convertBuffer(bytes, srcExt, opts) {
 }
 
 /**
- * 批量转换库内图片。files: TFile[]；opts: { format, quality, maxWidth, replace }
- * replace=true 时：新文件写入同目录，并把引用改指新文件（保守：仅改同名前缀的 wiki 嵌入）。
+ * 批量转换库内图片。
  */
-async function convertFiles(app, files, opts, onProgress) {
+async function convertFiles(
+  app: App,
+  files: TFile[],
+  opts?: { format?: string; quality?: number; maxWidth?: number; skipSameFormat?: boolean; replace?: boolean },
+  onProgress?: (done: number, total: number, path: string) => void
+): Promise<Array<Record<string, any>>> {
   const o = opts || {};
-  const results = [];
+  const results: Array<Record<string, any>> = [];
   let done = 0;
   for (const f of files) {
     done += 1;
@@ -254,7 +253,8 @@ async function convertFiles(app, files, opts, onProgress) {
       if (app.vault.getAbstractFileByPath(outPath) && outPath !== f.path) {
         outPath = normalizePath(dir ? `${dir}/${baseOf(f.name)}-${Date.now()}.${conv.ext}` : `${baseOf(f.name)}-${Date.now()}.${conv.ext}`);
       }
-      const created = await app.vault.createBinary(outPath, conv.bytes.buffer);
+      const sliceBuf = conv.bytes.buffer.slice(conv.bytes.byteOffset, conv.bytes.byteOffset + conv.bytes.byteLength) as ArrayBuffer;
+      const created = await app.vault.createBinary(outPath, sliceBuf);
       if (o.replace && outPath !== f.path) {
         try {
           const mds = app.vault.getMarkdownFiles();
@@ -264,7 +264,7 @@ async function convertFiles(app, files, opts, onProgress) {
               return raw.split(f.path).join(outPath).split(`[[${f.name}]]`).join(`[[${created.name}]]`);
             });
           }
-        } catch (e) { /* ignore rewrite error */ }
+        } catch { /* ignore rewrite error */ }
       }
       results.push({
         file: f,
@@ -275,7 +275,7 @@ async function convertFiles(app, files, opts, onProgress) {
         saved: buf.byteLength - conv.bytes.length
       });
     } catch (e) {
-      results.push({ file: f, error: String((e && e.message) || e) });
+      results.push({ file: f, error: String((e && (e as Error).message) || e) });
     }
   }
   return results;
@@ -284,7 +284,7 @@ async function convertFiles(app, files, opts, onProgress) {
 /**
  * 收集库内可转换的图片文件。
  */
-function collectImages(app, folderPrefix) {
+function collectImages(app: App, folderPrefix?: string): TFile[] {
   const prefix = (folderPrefix || "").replace(/^\/+|\/+$/g, "");
   const cfgDir = (app && app.vault && app.vault.configDir) || ".obsidian";
   return app.vault.getFiles().filter((f) => {

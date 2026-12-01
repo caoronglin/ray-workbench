@@ -23,7 +23,20 @@ class Notice {
 }
 
 class EmptyClass {
-  constructor() {}
+  constructor(app) {
+    this.app = app;
+  }
+}
+
+class SearchComponent extends EmptyClass {
+  constructor(containerEl) {
+    super();
+    this.containerEl = containerEl;
+    this.inputEl = { value: "", addClass() {}, addEventListener() {} };
+  }
+  setPlaceholder() { return this; }
+  setValue(v) { this.inputEl.value = v; return this; }
+  onChange() { return this; }
 }
 
 module.exports = {
@@ -34,7 +47,14 @@ module.exports = {
   Plugin: EmptyClass,
   ItemView: EmptyClass,
   Setting: EmptyClass,
-  MarkdownRenderer: {},
+  EditorSuggest: EmptyClass,
+  AbstractInputSuggest: EmptyClass,
+  FuzzySuggestModal: EmptyClass,
+  SearchComponent,
+  Platform: { isMobile: false, isDesktop: true },
+  MarkdownRenderer: { render: async () => {} },
+  setIcon: () => {},
+  renderResults: () => {},
   TFile: EmptyClass,
   TFolder: EmptyClass
 };

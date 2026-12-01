@@ -31,6 +31,7 @@ export interface StatsSettings {
   projectFolder?: string;
   tasksPath?: string;
   dailyFolder?: string;
+  goalFolder?: string;
   forgottenDays?: number;
   onlyDueTasks?: boolean;
   privacyFolder?: string;
@@ -50,7 +51,7 @@ export async function collectWorkbenchData(app: App, settings: StatsSettings): P
     const mt = files[i].stat ? files[i].stat.mtime : 0;
     if (mt > maxMtime) maxMtime = mt;
   }
-  const fp = `${files.length}:${maxMtime}:${settings.projectFolder || ""}:${settings.tasksPath || ""}:${settings.forgottenDays || 30}`;
+  const fp = `${files.length}:${maxMtime}:${settings.projectFolder || ""}:${settings.tasksPath || ""}:${settings.goalFolder || ""}:${settings.forgottenDays || 30}`;
   if (_vaultStatsCache && _vaultStatsCache.fingerprint === fp && nowMs - _vaultStatsCache.ts < 5000) {
     return _vaultStatsCache.data;
   }
@@ -69,6 +70,7 @@ export async function collectWorkbenchData(app: App, settings: StatsSettings): P
   const privacyPrefix = (settings.privacyFolder || "").replace(/^\/+|\/+$/g, "");
   const cfgDir = ((app && app.vault && (app.vault as any).configDir) || ".obsidian").replace(/^\/+|\/+$/g, "");
   const tasksPath = (settings.tasksPath || "").replace(/^\/+|\/+$/g, "");
+  const goalPrefix = (settings.goalFolder || "vault/目标").replace(/^\/+|\/+$/g, "");
   const d = new Date();
   const todayIso = formatDate(d, "YYYY-MM-DD");
   const dailyPrefix = (settings.dailyFolder || "").replace(/^\/+|\/+$/g, "");
@@ -80,7 +82,7 @@ export async function collectWorkbenchData(app: App, settings: StatsSettings): P
     if (projectPrefix && path.startsWith(projectPrefix + "/")) return true;
     if (tasksPath && path === tasksPath) return true;
     if (todayDaily && path === todayDaily) return true;
-    if (path.startsWith("vault/目标/")) return true;
+    if (goalPrefix && path.startsWith(goalPrefix + "/")) return true;
     if (!projectPrefix) return true;
     return false;
   };

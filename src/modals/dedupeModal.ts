@@ -1,9 +1,8 @@
-// @ts-nocheck -- 批2机械迁移: 类型化排入队列
 "use strict";
 
 import { fmtSize } from "../utils";
 
-import { Modal, Notice, setIcon } from "obsidian";
+import { Modal, Notice, type App, type TFile } from "obsidian";
 import { scanDuplicates } from "../services/hashService";
 import { ATTACHMENT_EXTS, applyDedupe } from "../services/attachmentService";
 
@@ -13,8 +12,13 @@ import { ATTACHMENT_EXTS, applyDedupe } from "../services/attachmentService";
  * 先 dry-run 呈现全部重复组，确认后才动文件。
  */
 class DedupeModal extends Modal {
-  constructor(app, plugin) {
-    super(app, plugin);
+  plugin: any;
+  busy: boolean;
+  result: any;
+  _busyText = "";
+
+  constructor(app: App, plugin: any) {
+    super(app);
     this.plugin = plugin;
     this.busy = false;
     this.result = null;
@@ -95,12 +99,12 @@ class DedupeModal extends Modal {
     }
 
     const foot = contentEl.createDiv({ cls: "owb-att-foot" });
-    const all = foot.createEl("button", { cls: "mod-warning", text: `归档全部重复副本 (${groups.reduce((s, g) => s + g.dups.length, 0)})` });
+    const all = foot.createEl("button", { cls: "mod-warning", text: `归档全部重复副本 (${groups.reduce((s: number, g: any) => s + g.dups.length, 0)})` });
     all.addEventListener("click", () => this.apply());
     foot.createEl("button", { text: "重新扫描" }).addEventListener("click", () => this.scan());
   }
 
-  slot(container, text) {
+  slot(container: HTMLElement, text: string) {
     const s = container.createDiv({ cls: "owb-empty-slot" });
     s.createSpan({ text });
   }
@@ -112,20 +116,20 @@ class DedupeModal extends Modal {
     this.render();
 
     // 引用计数：同名 wikilink 无法区分副本，按 basename 粗计（决定正本的启发式）
-    const refByName = new Map();
-    let mds = [];
+    const refByName = new Map<string, number>();
+    let mds: TFile[] = [];
     try {
       mds = this.app.vault.getMarkdownFiles();
-    } catch (e) {
+    } catch {
       mds = [];
     }
+    const cfgDir = (this.app.vault && this.app.vault.configDir) || ".obsidian";
     for (const md of mds) {
+      if (md.path.startsWith("4-存档/") || md.path.startsWith(cfgDir + "/")) continue;
       let text = "";
       try {
-        const cfgDir = (this.app.vault && this.app.vault.configDir) || ".obsidian";
-      if (md.path.startsWith("4-存档/") || md.path.startsWith(cfgDir + "/")) continue;
-      text = await this.app.vault.cachedRead(md);
-      } catch (e) {
+        text = await this.app.vault.cachedRead(md);
+      } catch {
         continue;
       }
       for (const m of text.matchAll(/\[\[([^\]]+)\]\]|\]\(([^)]+)\)/g)) {
@@ -139,7 +143,7 @@ class DedupeModal extends Modal {
     const files = this.app.vault
       .getFiles()
       .filter((f) => EXTS.has(String(f.extension || "").toLowerCase()))
-      .filter((f) => !f.path.startsWith("4-存档/") && !f.path.startsWith(((this.app.vault && this.app.vault.configDir) || ".obsidian") + "/"));
+      .filter((f) => !f.path.startsWith("4-存档/") && !f.path.startsWith(cfgDir + "/"));
 
     const items = files.map((f) => ({
       file: f,
@@ -149,7 +153,7 @@ class DedupeModal extends Modal {
       }
     }));
 
-    const result = await scanDuplicates(items, (f) => refByName.get(f.name) || 0);
+    const result = await scanDuplicates(items, (f: TFile) => refByName.get(f.name) || 0);
     this.result = result;
     this.busy = false;
     this.render();
@@ -167,7 +171,7 @@ class DedupeModal extends Modal {
         8000
       );
     } catch (e) {
-      new Notice("去重失败：" + e.message, 8000);
+      new Notice("去重失败：" + (e as Error)?.message, 8000);
     }
     this.result = null;
     this.busy = false;

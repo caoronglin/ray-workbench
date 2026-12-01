@@ -115,14 +115,18 @@ export function registerProcessorsAndMenus(plugin: any, lazyRequire: LazyRequire
               .setTitle("Workbench：规范化 frontmatter 与标签")
               .setIcon("sparkles")
               .onClick(async () => {
-                const { formatNote } = lazyRequire(() => require("../services/autoFormatService"), "autoFormatService");
-                await formatNote(plugin.app, file, {
-                  cjkSpace: plugin.settings.lintCjkSpace !== false,
-                  blockEmptyLines: plugin.settings.lintBlockEmptyLines !== false,
-                  dedupeYaml: plugin.settings.lintDedupeYaml !== false,
-                  decide: (st: Record<string, unknown>, q: Record<string, unknown>) => plugin.decide(st, q)
-                });
-                new Notice(`已规范化：${file.basename}`);
+                if (typeof plugin.formatNoteFile === "function") {
+                  await plugin.formatNoteFile(file);
+                } else {
+                  const { formatNote } = lazyRequire(() => require("../services/autoFormatService"), "autoFormatService");
+                  await formatNote(plugin.app, file, {
+                    cjkSpace: plugin.settings.lintCjkSpace !== false,
+                    blockEmptyLines: plugin.settings.lintBlockEmptyLines !== false,
+                    dedupeYaml: plugin.settings.lintDedupeYaml !== false,
+                    decide: (st: Record<string, unknown>, q: Record<string, unknown>) => plugin.decide(st, q)
+                  });
+                  new Notice(`已规范化：${file.basename}`);
+                }
               })
           );
         }
@@ -162,7 +166,12 @@ export function registerProcessorsAndMenus(plugin: any, lazyRequire: LazyRequire
       feishu: () => plugin.activateFeishuView(),
       academic: () => plugin.activateAcademicView(),
       rag: () => plugin.activateRagView(),
-      pomodoro: () => plugin.openPomodoroFullscreen()
+      pomodoro: () => plugin.openPomodoroFullscreen(),
+      quiz: () => plugin.activateQuizView(),
+      git: () => plugin.activateGitView(),
+      tasks: () => plugin.openTaskCenter(),
+      goals: () => plugin.openYearGoals(),
+      zotero: () => plugin.openZoteroSearch()
     };
     await (routes[act] ? routes[act]() : plugin.activateWorkbenchView());
   });

@@ -5,13 +5,18 @@ import { VIEW_TYPE_FEISHU } from "../constants";
 import { renderSubNav } from "./subNav";
 import {
   buildDailyBriefMarkdown,
+  createFeishuTask,
   getTenantAccessToken,
+  listFeishuOkrs,
   notifyFeishu,
   pullFeishuDocToVault,
+  pushGoalProgressToFeishu,
   pushNoteToFeishuDoc,
-  syncBitableToMarkdown
+  syncBitableToMarkdown,
+  syncFeishuTasksToVault
 } from "../services/feishuService";
 import { collectWorkbenchData } from "../services/vaultStats";
+import { goalProgress, loadGoalTree } from "../services/goalService";
 
 export class FeishuView extends ItemView {
   plugin: any;
@@ -151,6 +156,23 @@ export class FeishuView extends ItemView {
       if (docUrl) {
         row.createEl("a", { cls: "owb-mini-btn", text: "打开云文档", attr: { href: docUrl } });
       }
+      const docId = cache?.frontmatter?.feishu_doc_id;
+      if (docId) {
+        row.createEl("button", { cls: "owb-mini-btn", text: "拉取关联云文档" }).addEventListener("click", async () => {
+          if (this.busy) return;
+          this.busy = true;
+          try {
+            const res = await pullFeishuDocToVault(this.app, String(docId), s);
+            this.lastLog = `✅ 已同步关联文档《${res.title}》→ ${res.file.path}`;
+            new Notice(`已拉取更新：${res.file.path}`);
+            await this.render();
+          } catch (e) {
+            new Notice("拉取失败：" + (e as Error)?.message, 6000);
+          } finally {
+            this.busy = false;
+          }
+        });
+      }
     }
 
     // 2. 工作台 & 番茄钟联动：一键推送每日知识简报
@@ -204,8 +226,20 @@ export class FeishuView extends ItemView {
     const tblIn = bitGrid.createEl("input", {
       attr: { type: "text", placeholder: "Table ID", value: this.bitableTable }
     });
-    appIn.addEventListener("input", () => { this.bitableApp = appIn.value.trim(); });
-    tblIn.addEventListener("input", () => { this.bitableTable = tblIn.value.trim(); });
+    appIn.addEventListener("input", () => {
+      this.bitableApp = appIn.value.trim();
+      if (this.plugin.settings) {
+        this.plugin.settings.feishuBitableAppToken = this.bitableApp;
+        this.plugin.saveSettings?.();
+      }
+    });
+    tblIn.addEventListener("input", () => {
+      this.bitableTable = tblIn.value.trim();
+      if (this.plugin.settings) {
+        this.plugin.settings.feishuBitableTableId = this.bitableTable;
+        this.plugin.saveSettings?.();
+      }
+    });
     bitGrid.createEl("button", { cls: "mod-cta", text: "同步为 Markdown 表" }).addEventListener("click", async () => {
       try {
         const res = await syncBitableToMarkdown(this.app, this.bitableApp, this.bitableTable, s);
@@ -215,6 +249,76 @@ export class FeishuView extends ItemView {
         await this.render();
       } catch (e) {
         new Notice("同步失败：" + (e as Error)?.message, 6000);
+      }
+    });
+
+    // 5. 飞书任务同步 (Task v2)
+    const taskCard = root.createDiv({ cls: "owb-card" });
+    taskCard.createDiv({ cls: "owb-card-title", text: "飞书任务管理联动 (Task v2)" });
+    const taskRow = taskCard.createDiv({ cls: "owb-rag-inline" });
+    const newTaskIn = taskRow.createEl("input", {
+      attr: { type: "text", placeholder: "输入任务标题，一键创建到飞书任务…" }
+    });
+    taskRow.createEl("button", { cls: "mod-cta", text: "创建飞书任务" }).addEventListener("click", async () => {
+      const title = newTaskIn.value.trim();
+      if (!title) return;
+      try {
+        const res = await createFeishuTask(s, title);
+        newTaskIn.value = "";
+        this.lastLog = `✅ 已创建飞书任务：${res.summary}`;
+        new Notice(this.lastLog);
+        await this.render();
+      } catch (e) {
+        new Notice("创建飞书任务失败：" + (e as Error)?.message, 6000);
+      }
+    });
+    taskRow.createEl("button", { text: "拉取飞书任务到本地" }).addEventListener("click", async () => {
+      try {
+        const res = await syncFeishuTasksToVault(this.app, s);
+        this.lastLog = `✅ 飞书任务同步完成：共 ${res.total} 条未完成，新增 ${res.added} 条 → ${res.file.path}`;
+        new Notice(this.lastLog, 6000);
+        this.plugin.refreshWorkbenchViews?.();
+        await this.render();
+      } catch (e) {
+        new Notice("同步飞书任务失败：" + (e as Error)?.message, 6000);
+      }
+    });
+
+    // 6. 飞书 OKR 与年度目标联动
+    const okrCard = root.createDiv({ cls: "owb-card" });
+    okrCard.createDiv({ cls: "owb-card-title", text: "飞书 OKR 与年度目标联动" });
+    okrCard.createDiv({
+      cls: "owb-muted",
+      text: "可将本地年=月=周=日目标进度推送至飞书，或拉取飞书 OKR。"
+    });
+    const okrActs = okrCard.createDiv({ cls: "owb-pomo-actions" });
+    okrActs.createEl("button", { cls: "mod-cta owb-mini-btn", text: "推送年度目标进度卡片" }).addEventListener("click", async () => {
+      try {
+        const year = new Date().getFullYear();
+        const tree = await loadGoalTree(this.app, year, s.goalFolder);
+        if (!tree) {
+          new Notice(`未找到 ${year} 年目标文件，请先创建年度目标`);
+          return;
+        }
+        const pr = goalProgress(tree);
+        await pushGoalProgressToFeishu(s, year, pr, tree.dayTasks.filter((t) => !t.done));
+        this.lastLog = `✅ 已推送 ${year} 年度目标进度到飞书`;
+        new Notice(this.lastLog);
+        await this.render();
+      } catch (e) {
+        new Notice("目标进度推送失败：" + (e as Error)?.message, 6000);
+      }
+    });
+    okrActs.createEl("button", { cls: "owb-mini-btn", text: "拉取飞书 OKR 概览" }).addEventListener("click", async () => {
+      try {
+        const okrs = await listFeishuOkrs(s);
+        this.lastLog = okrs.length
+          ? `✅ 已获取 ${okrs.length} 个飞书 Objective：${okrs.slice(0, 3).map((o) => `${o.title} (${o.progress}%)`).join("；")}`
+          : "当前账号下暂无飞书 OKR 记录";
+        new Notice(this.lastLog, 6000);
+        await this.render();
+      } catch (e) {
+        new Notice("拉取飞书 OKR 失败：" + (e as Error)?.message, 6000);
       }
     });
 

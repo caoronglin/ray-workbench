@@ -47,6 +47,34 @@ function parseFmKeys(fm: string): Set<string> {
   return keys;
 }
 
+function getFmScalar(fm: string | null, key: string): string | null {
+  if (!fm) return null;
+  const m = fm.match(new RegExp(`^${key}:\\s*(.+)$`, "m"));
+  return m ? m[1].trim().replace(/^["']|["']$/g, "") : null;
+}
+
+function applyFrontmatterFallback(
+  raw: string,
+  updates: { title?: string; created?: string; updated?: string; tags?: string[] }
+): string {
+  const { fm, body } = splitFrontmatter(raw);
+  const lines = fm ? fm.split(/\r?\n/).filter((l) => l.trim() !== "") : [];
+  const hasKey = (k: string) => lines.some((l) => new RegExp(`^${k}:`).test(l));
+  const setScalar = (k: string, v: string) => {
+    const idx = lines.findIndex((l) => new RegExp(`^${k}:`).test(l));
+    if (idx >= 0) lines[idx] = `${k}: ${v}`;
+    else lines.push(`${k}: ${v}`);
+  };
+  if (updates.title && !hasKey("title")) lines.push(`title: ${updates.title}`);
+  if (updates.created && !hasKey("created")) lines.push(`created: ${updates.created}`);
+  if (updates.updated) setScalar("updated", updates.updated);
+  if (updates.tags && updates.tags.length && !hasKey("tags")) {
+    lines.push(`tags: [${updates.tags.join(", ")}]`);
+  }
+  const cleanBody = body.replace(/^\r?\n+/, "");
+  return `---\n${lines.join("\n")}\n---\n\n${cleanBody}`;
+}
+
 /** 保护行内代码、数学公式、Markdown 链接后，对纯文本段执行中英文/数字间自动加空格 */
 function addCjkSpaceInLine(line: string): string {
   const placeholders: string[] = [];
@@ -373,7 +401,8 @@ export async function formatNote(
     patch.additions.push(`created: ${ctime}`);
     needFmUpdate = true;
   }
-  if (opts.updateTimestamp !== false) {
+  const existingUpdated = getFmScalar(fm, "updated");
+  if (opts.updateTimestamp !== false && existingUpdated !== today) {
     patch.additions.push(`updated → ${today}`);
     needFmUpdate = true;
   }
@@ -400,30 +429,50 @@ export async function formatNote(
   };
   const nextBody = applyPipeline(content);
   if (nextBody !== content) {
-    await app.vault.process(file, (raw) => applyPipeline(raw));
+    if (typeof app.vault.process === "function") {
+      await app.vault.process(file, (raw) => applyPipeline(raw));
+    } else if (typeof app.vault.modify === "function") {
+      await app.vault.modify(file, nextBody);
+    }
     patch.additions.push("已规范空白、块空行与中英文间距");
     patch.changed = true;
   }
 
   // 2. 原子写入 frontmatter + YAML 数组去重
-  if ((needFmUpdate || opts.dedupeYaml !== false) && app.fileManager && typeof app.fileManager.processFrontMatter === "function") {
-    await app.fileManager.processFrontMatter(file, (fmObj) => {
-      if (!fmObj.title) fmObj.title = titleVal;
-      if (!fmObj.created) fmObj.created = ctime;
-      if (opts.updateTimestamp !== false) fmObj.updated = today;
-      if (patch.domain && patch.domain !== "inbox" && !fmObj.tags) {
-        fmObj.tags = [`领域/${patch.domain}`];
-      }
-      if (opts.dedupeYaml !== false) {
-        if (Array.isArray(fmObj.tags)) {
-          fmObj.tags = Array.from(new Set(fmObj.tags.map((x: unknown) => String(x).trim()).filter(Boolean)));
+  const hasYamlArrays = Boolean(fm && /^(?:tags|aliases):/m.test(fm));
+  if (needFmUpdate || (opts.dedupeYaml !== false && hasYamlArrays)) {
+    if (app.fileManager && typeof app.fileManager.processFrontMatter === "function") {
+      await app.fileManager.processFrontMatter(file, (fmObj) => {
+        if (!fmObj.title) fmObj.title = titleVal;
+        if (!fmObj.created) fmObj.created = ctime;
+        if (opts.updateTimestamp !== false && fmObj.updated !== today) fmObj.updated = today;
+        if (patch.domain && patch.domain !== "inbox" && !fmObj.tags) {
+          fmObj.tags = [`领域/${patch.domain}`];
         }
-        if (Array.isArray(fmObj.aliases)) {
-          fmObj.aliases = Array.from(new Set(fmObj.aliases.map((x: unknown) => String(x).trim()).filter(Boolean)));
+        if (opts.dedupeYaml !== false) {
+          if (Array.isArray(fmObj.tags)) {
+            fmObj.tags = Array.from(new Set(fmObj.tags.map((x: unknown) => String(x).trim()).filter(Boolean)));
+          }
+          if (Array.isArray(fmObj.aliases)) {
+            fmObj.aliases = Array.from(new Set(fmObj.aliases.map((x: unknown) => String(x).trim()).filter(Boolean)));
+          }
         }
+      });
+      patch.changed = true;
+    } else if (needFmUpdate) {
+      const fmUpdates = {
+        title: !keys.has("title") ? titleVal : undefined,
+        created: !keys.has("created") ? ctime : undefined,
+        updated: opts.updateTimestamp !== false && existingUpdated !== today ? today : undefined,
+        tags: patch.domain && patch.domain !== "inbox" && !keys.has("tags") ? [`领域/${patch.domain}`] : undefined
+      };
+      if (typeof app.vault.process === "function") {
+        await app.vault.process(file, (raw) => applyFrontmatterFallback(raw, fmUpdates));
+      } else if (typeof app.vault.modify === "function") {
+        await app.vault.modify(file, applyFrontmatterFallback(nextBody, fmUpdates));
       }
-    });
-    patch.changed = true;
+      patch.changed = true;
+    }
   }
 
   return patch;

@@ -1,5 +1,6 @@
-// @ts-nocheck -- 渐进迁移: 语法已迁 TS, 类型化排入后续批次
 "use strict";
+
+import { assertSafeHttpUrl } from "../utils";
 
 /**
  * Jev / Clef TypeSafe 决策服务（magpie 本机网关）。
@@ -18,8 +19,29 @@
  *          state 内放 "images": ["data:image/png;base64,..."]）
  */
 
-async function ask(state, questions, settings, opts) {
-  const endpoint = String((settings && settings.decisionEndpoint) || "http://127.0.0.1:3425/v1/systemone");
+export interface DecisionSettings {
+  decisionEndpoint?: string;
+  decisionToken?: string;
+  decisionModel?: string;
+}
+
+export interface DecisionAnswer {
+  type: string;
+  value: unknown;
+  confidence: number | null;
+  raw: Record<string, unknown>;
+}
+
+async function ask(
+  state: Record<string, unknown>,
+  questions: Record<string, unknown>,
+  settings?: DecisionSettings,
+  opts?: { questionTypes?: Record<string, string> }
+): Promise<{ answers: Record<string, DecisionAnswer>; raw: unknown }> {
+  const endpoint = assertSafeHttpUrl(
+    String((settings && settings.decisionEndpoint) || "http://127.0.0.1:3425/v1/systemone"),
+    "决策网关端点"
+  );
   const token = String((settings && settings.decisionToken) || "magpie");
   const model = String((settings && settings.decisionModel) || "vercel-jev/typesafe-ai/jev");
   const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
@@ -27,27 +49,28 @@ async function ask(state, questions, settings, opts) {
   let status = 200;
   let ok = true;
   let text = "";
-  let usedRequestUrl = false;
+  let reqUrlFn: ((req: Record<string, unknown>) => Promise<{ status: number; text?: string }>) | null = null;
   try {
     const obs = require("obsidian");
-    if (obs && typeof obs.requestUrl === "function") {
-      const r = await obs.requestUrl({ url: endpoint, method: "POST", headers, body, throw: false });
-      status = r.status;
-      ok = status >= 200 && status < 300;
-      text = r.text || "";
-      usedRequestUrl = true;
-    }
-  } catch { /* fallback */ }
-  if (!usedRequestUrl) {
+    if (obs && typeof obs.requestUrl === "function") reqUrlFn = obs.requestUrl;
+  } catch {
+    reqUrlFn = null;
+  }
+  if (reqUrlFn) {
+    const r = await reqUrlFn({ url: endpoint, method: "POST", headers, body, throw: false });
+    status = r.status;
+    ok = status >= 200 && status < 300;
+    text = r.text || "";
+  } else {
     const res = await fetch(endpoint, { method: "POST", headers, body });
-    status = status;
+    status = res.status;
     ok = res.ok;
     text = await res.text();
   }
-  let json = null;
+  let json: any = null;
   try {
     json = JSON.parse(text);
-  } catch (e) {
+  } catch {
     throw new Error("网关返回非 JSON：" + text.slice(0, 200));
   }
   if (!ok) {
@@ -63,13 +86,16 @@ async function ask(state, questions, settings, opts) {
  * 归一化响应：{ answers: { team: { choice, confidence } }, ... } →
  * { key: { type, value, confidence, raw } }，三种类型统一为 value 字段。
  */
-function normalizeAnswers(json, questionTypes) {
+function normalizeAnswers(
+  json: { answers?: Record<string, Record<string, unknown>> } | null,
+  questionTypes: Record<string, string>
+): { answers: Record<string, DecisionAnswer>; raw: unknown } {
   const answers = (json && json.answers) || {};
-  const out = {};
+  const out: Record<string, DecisionAnswer> = {};
   for (const key of Object.keys(answers)) {
     const a = answers[key] || {};
     const type = questionTypes[key] || "choice";
-    let value = null;
+    let value: unknown = null;
     if (type === "score") value = typeof a.score === "number" ? a.score : null;
     else if (type === "noul") value = "noul" in a ? a.noul : a.value !== undefined ? a.value : null;
     else value = a.choice !== undefined ? a.choice : a.value !== undefined ? a.value : null;
@@ -84,11 +110,10 @@ function normalizeAnswers(json, questionTypes) {
 }
 
 /** 读取当前笔记正文作为 state 主体（截断到 maxChars）。 */
-function noteToState(file, content, maxChars) {
+function noteToState(file: { path?: string } | null, content: string, maxChars?: number): { path: string; content: string } {
   const limit = maxChars || 4000;
   const trimmed = content.length > limit ? content.slice(0, limit) + "\n…(截断)" : content;
-  const state = { path: file ? file.path : "", content: trimmed };
-  return state;
+  return { path: file && file.path ? file.path : "", content: trimmed };
 }
 
 export {

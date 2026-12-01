@@ -89,7 +89,6 @@ export {
 
 
 // ── Multi-dimensional Base Styles ──
-// @ts-nocheck -- 渐进迁移: 语法已迁 TS, 类型化排入后续批次
 
 /**
  * 多维表格（duowei-table / Bases）统一样式。

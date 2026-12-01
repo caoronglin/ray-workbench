@@ -494,6 +494,190 @@ export async function syncBitableToMarkdown(
   return { file, rowCount: items.length };
 }
 
+export interface FeishuTaskItem {
+  guid: string;
+  summary: string;
+  completed: boolean;
+  dueDate: string | null;
+}
+
+export interface FeishuOkrItem {
+  id: string;
+  title: string;
+  progress: number;
+  keyResults: Array<{ content: string; progress: number }>;
+}
+
+/** 拉取飞书任务列表（Task v2） */
+export async function listFeishuTasks(
+  settings: FeishuSettings,
+  requester: FeishuRequester = defaultRequester(),
+  pageSize = 50
+): Promise<FeishuTaskItem[]> {
+  const token = await getTenantAccessToken(settings, requester);
+  const res = await requester({
+    url: `${FEISHU_API}/task/v2/tasks?page_size=${Math.max(1, Math.min(100, pageSize))}`,
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const data = res.json || {};
+  if (res.status >= 400 || data.code !== 0) {
+    throw new Error(`拉取飞书任务失败：${data.msg || res.status}`);
+  }
+  const items = Array.isArray(data.data?.items) ? data.data.items : [];
+  return items.map((t: any) => {
+    let dueDate: string | null = null;
+    const ts = t.due?.timestamp ? Number(t.due.timestamp) : 0;
+    if (Number.isFinite(ts) && ts > 0) {
+      const ms = ts > 1e12 ? ts : ts * 1000;
+      dueDate = formatDate(new Date(ms), "YYYY-MM-DD");
+    }
+    return {
+      guid: String(t.guid || t.id || ""),
+      summary: String(t.summary || "").trim(),
+      completed: Boolean(t.completed_at && t.completed_at !== "0"),
+      dueDate
+    };
+  }).filter((t: FeishuTaskItem) => Boolean(t.summary));
+}
+
+/** 在飞书 Task v2 创建一条任务 */
+export async function createFeishuTask(
+  settings: FeishuSettings,
+  summary: string,
+  dueDate?: string,
+  requester: FeishuRequester = defaultRequester()
+): Promise<{ guid: string; summary: string }> {
+  const clean = String(summary || "").trim();
+  if (!clean) throw new Error("任务标题不能为空");
+  const token = await getTenantAccessToken(settings, requester);
+  const body: Record<string, unknown> = { summary: clean };
+  if (dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+    const ms = new Date(dueDate + "T18:00:00").getTime();
+    if (Number.isFinite(ms)) body.due = { timestamp: String(ms), is_all_day: true };
+  }
+  const res = await requester({
+    url: `${FEISHU_API}/task/v2/tasks`,
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    body: JSON.stringify(body)
+  });
+  const data = res.json || {};
+  if (res.status >= 400 || data.code !== 0) {
+    throw new Error(`创建飞书任务失败：${data.msg || res.status}`);
+  }
+  return {
+    guid: String(data.data?.task?.guid || ""),
+    summary: String(data.data?.task?.summary || clean)
+  };
+}
+
+/** 将飞书未完成任务同步合并到本地任务清单（幂等去重） */
+export async function syncFeishuTasksToVault(
+  app: App,
+  settings: FeishuSettings & { tasksPath?: string },
+  requester: FeishuRequester = defaultRequester()
+): Promise<{ file: TFile; added: number; total: number }> {
+  const remote = await listFeishuTasks(settings, requester);
+  const openTasks = remote.filter((t) => !t.completed);
+  const targetPath = normalizePath(settings.tasksPath || "vault/任务.md");
+  const dir = targetPath.includes("/") ? targetPath.slice(0, targetPath.lastIndexOf("/")) : "";
+  if (dir && !app.vault.getAbstractFileByPath(dir)) {
+    await app.vault.createFolder(dir);
+  }
+  let existing = app.vault.getAbstractFileByPath(targetPath) as TFile | null;
+  let content = existing ? await app.vault.read(existing) : "---\ntags: [tasks]\n---\n\n# 任务\n\n";
+  let added = 0;
+  const newLines: string[] = [];
+  for (const t of openTasks) {
+    if (t.guid && content.includes(`feishu:${t.guid}`)) continue;
+    if (content.includes(`] ${t.summary}`)) continue;
+    const duePart = t.dueDate ? ` 📅 ${t.dueDate}` : "";
+    const idTag = t.guid ? ` <!-- feishu:${t.guid} -->` : "";
+    newLines.push(`- [ ] ${t.summary}${duePart}${idTag}`);
+    added += 1;
+  }
+  if (newLines.length) {
+    const next = `${content.replace(/\s*$/, "")}\n${newLines.join("\n")}\n`;
+    if (existing) {
+      await app.vault.modify(existing, next);
+    } else {
+      existing = await app.vault.create(targetPath, next);
+    }
+  } else if (!existing) {
+    existing = await app.vault.create(targetPath, content);
+  }
+  return { file: existing, added, total: openTasks.length };
+}
+
+/** 拉取飞书 OKR 列表（需应用具备 okr:okr:readonly 权限） */
+export async function listFeishuOkrs(
+  settings: FeishuSettings,
+  userId = "me",
+  requester: FeishuRequester = defaultRequester()
+): Promise<FeishuOkrItem[]> {
+  const token = await getTenantAccessToken(settings, requester);
+  const uid = encodeURIComponent(String(userId || "me").trim() || "me");
+  const res = await requester({
+    url: `${FEISHU_API}/okr/v1/users/${uid}/okrs?offset=0&limit=10`,
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const data = res.json || {};
+  if (res.status >= 400 || data.code !== 0) {
+    throw new Error(`拉取飞书 OKR 失败：${data.msg || res.status}`);
+  }
+  const okrList = Array.isArray(data.data?.okr_list) ? data.data.okr_list : [];
+  const out: FeishuOkrItem[] = [];
+  for (const okr of okrList) {
+    for (const obj of okr.objective_list || []) {
+      out.push({
+        id: String(obj.id || ""),
+        title: String(obj.content || "").trim(),
+        progress: Number(obj.progress_rate?.percent || 0),
+        keyResults: (obj.kr_list || []).map((kr: any) => ({
+          content: String(kr.content || "").trim(),
+          progress: Number(kr.progress_rate?.percent || 0)
+        }))
+      });
+    }
+  }
+  return out;
+}
+
+/** 将本地年度目标（年/月/周/日）进度推送为飞书互动卡片 */
+export async function pushGoalProgressToFeishu(
+  settings: FeishuSettings,
+  year: number,
+  progress: {
+    yearDone: number; yearTotal: number;
+    monthDone: number; monthTotal: number;
+    weekDone: number; weekTotal: number;
+    dayDone: number; dayTotal: number;
+  },
+  openDayTasks: Array<{ text: string }> = [],
+  requester: FeishuRequester = defaultRequester()
+): Promise<string> {
+  const pct = (d: number, t: number) => (t ? `${Math.round((d / t) * 100)}% (${d}/${t})` : "0/0");
+  const lines = [
+    `**${year} 年度目标进度**`,
+    `- 🎯 年目标：${pct(progress.yearDone, progress.yearTotal)}`,
+    `- 📆 月拆解：${pct(progress.monthDone, progress.monthTotal)}`,
+    `- 📋 周任务：${pct(progress.weekDone, progress.weekTotal)}`,
+    `- 📅 日任务：${pct(progress.dayDone, progress.dayTotal)}`
+  ];
+  if (openDayTasks.length) {
+    lines.push("", "**今日待推进日任务**：");
+    for (const t of openDayTasks.slice(0, 6)) {
+      lines.push(`- ${t.text}`);
+    }
+  }
+  return notifyFeishu(settings, `目标进度同步 (${year})`, lines.join("\n"), "blue", requester);
+}
+
 /** 聚合工作台与番茄钟数据，生成飞书每日简报 Markdown */
 export function buildDailyBriefMarkdown(
   data: {

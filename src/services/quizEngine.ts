@@ -1,14 +1,38 @@
-// @ts-nocheck -- 渐进迁移: 语法已迁 TS, 类型化排入后续批次
 "use strict";
 
-const crypto = require("crypto");
+const crypto = require("crypto") as typeof import("crypto");
+
+export interface QuizQuestion {
+  id: string;
+  type: "single" | "multi" | "boolean" | "flashcard";
+  stem: string;
+  options: Record<string, string>;
+  ansList: string[];
+  back: string;
+  explain: string;
+  tags: string[];
+}
+
+export interface MasteryEntry {
+  seen: number;
+  wrong: number;
+  streak: number;
+  ease: number;
+  intervalDays: number;
+  dueAt: number;
+}
+
+export interface QuizStore {
+  mastery?: Record<string, MasteryEntry>;
+  [key: string]: unknown;
+}
 
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 const QUESTION_SPLIT_RE = /^##\s+/m;
 const OPTION_RE = /^-\s*\[([ xX])\]\s*([A-Za-z])[\.\)、\s]+(.+)$/;
 const META_LINE_RE = /^>\s*(解析|标签|题型|Explain|Tags|Type|答案|Answer)\s*[：:]\s*(.+)$/i;
 
-function stableQuestionId(stem, optionsOrBack) {
+function stableQuestionId(stem: string, optionsOrBack: string | Record<string, string>): string {
   const payload =
     typeof optionsOrBack === "string"
       ? optionsOrBack
@@ -26,7 +50,7 @@ function stableQuestionId(stem, optionsOrBack) {
  *   1. 单选 / 多选 / 判断（## 题干 + - [x] A. ...）
  *   2. 问答闪卡（## 问题 + 正文/引用作为背面答案，或行内 `问题 :: 答案`）
  */
-function parseMarkdownQuiz(mdText, fallbackTitle = "知识自测") {
+function parseMarkdownQuiz(mdText: string, fallbackTitle = "知识自测"): { meta: { title: string; desc: string }; questions: QuizQuestion[] } {
   const meta = {
     title: fallbackTitle,
     desc: "原生 SM-2 间隔重复自测与闪卡引擎"
@@ -48,18 +72,18 @@ function parseMarkdownQuiz(mdText, fallbackTitle = "知识自测") {
   }
 
   const blocks = body.split(QUESTION_SPLIT_RE);
-  const questions = [];
+  const questions: QuizQuestion[] = [];
 
   for (let i = 1; i < blocks.length; i++) {
     const lines = blocks[i].trim().split(/\r?\n/);
     if (!lines.length) continue;
     const stem = lines[0].trim();
-    const options = {};
-    const answers = [];
-    const explainParts = [];
-    const backLines = [];
-    const tags = [];
-    let explicitType = null;
+    const options: Record<string, string> = {};
+    const answers: string[] = [];
+    const explainParts: string[] = [];
+    const backLines: string[] = [];
+    const tags: string[] = [];
+    let explicitType: string | null = null;
 
     for (let j = 1; j < lines.length; j++) {
       const raw = lines[j];
@@ -94,7 +118,7 @@ function parseMarkdownQuiz(mdText, fallbackTitle = "知识自测") {
 
     const optKeys = Object.keys(options);
     if (optKeys.length && answers.length) {
-      let type = "single";
+      let type: QuizQuestion["type"] = "single";
       if (explicitType === "single" || explicitType === "multi" || explicitType === "boolean") {
         type = explicitType;
       } else if (answers.length > 1) {
@@ -161,7 +185,7 @@ function parseMarkdownQuiz(mdText, fallbackTitle = "知识自测") {
  *   - boolean: true(记得) / false(忘记)
  *   - number:  0(忘记 Again) | 1(模糊 Hard) | 2(记得 Good) | 3(轻松 Easy)
  */
-function updateMasterySM2(store, questionId, gradeOrCorrect, nowMs = Date.now()) {
+function updateMasterySM2(store: QuizStore, questionId: string, gradeOrCorrect: boolean | number, nowMs = Date.now()): MasteryEntry {
   if (!store.mastery) store.mastery = {};
   const prev = store.mastery[questionId] || {
     seen: 0,
@@ -212,7 +236,7 @@ function updateMasterySM2(store, questionId, gradeOrCorrect, nowMs = Date.now())
   return next;
 }
 
-function getDueOrWrongQuestions(questions, store, nowMs = Date.now()) {
+function getDueOrWrongQuestions(questions: QuizQuestion[], store: QuizStore | null | undefined, nowMs = Date.now()): QuizQuestion[] {
   const mastery = (store && store.mastery) || {};
   return questions
     .filter((q) => {
@@ -226,7 +250,7 @@ function getDueOrWrongQuestions(questions, store, nowMs = Date.now()) {
     });
 }
 
-function formatWrongCalloutMarkdown(title, wrongQuestions, dateStr) {
+function formatWrongCalloutMarkdown(title: string, wrongQuestions: QuizQuestion[], dateStr: string): string {
   const lines = [`> [!warning] ${title} · 错题复盘（${dateStr}）`];
   wrongQuestions.forEach((q, idx) => {
     const ansText =

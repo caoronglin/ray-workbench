@@ -492,12 +492,12 @@ class ObsidianWorkbenchPlugin extends Plugin {
   async openYearGoals(): Promise<void> {
     const year = new Date().getFullYear();
     const goalService = lazyRequire(() => require("./services/goalService"), "goalService");
-    const file = await goalService.ensureGoalFile(this.app, year);
+    const file = await goalService.ensureGoalFile(this.app, year, this.settings.goalFolder);
     await this.app.workspace.getLeaf(false).openFile(file);
     this.refreshWorkbenchViews();
   }
 
-  async goalAiBreakdown(): Promise<void> {
+  async goalAiBreakdown(explicitLevel?: "month" | "week" | "day"): Promise<void> {
     try {
       const leaf = this.app.workspace.getMostRecentLeaf();
       const view = (leaf && leaf.view ? leaf.view : null) as
@@ -512,8 +512,8 @@ class ObsidianWorkbenchPlugin extends Plugin {
       if (editor && editor.somethingSelected && editor.somethingSelected()) {
         goalText = editor.getSelection().trim();
       }
+      const content = await this.app.vault.read(view.file);
       if (!goalText) {
-        const content = await this.app.vault.read(view.file);
         const open = content.match(/^\s*[-*]\s*\[ \]\s*(.+)$/m);
         goalText = open ? open[1].replace(/（?关联\s*→\s*[A-Z]\d+）?/, "").trim() : "";
       }
@@ -523,40 +523,41 @@ class ObsidianWorkbenchPlugin extends Plugin {
       }
 
       const year = new Date().getFullYear();
+      const goalFolder = String(this.settings.goalFolder || "vault/目标");
       const goalService = lazyRequire(() => require("./services/goalService"), "goalService");
-      const tree = await goalService.loadGoalTree(this.app, year);
+      const tree = await goalService.loadGoalTree(this.app, year, goalFolder);
       if (!tree) {
         new Notice(`目标文件不存在，将先创建 ${year} 年目标`);
         await this.openYearGoals();
         return;
       }
 
-      new Notice("拆解中：决策模型判定领域 → LLM 生成草案…", 6000);
+      const targetLevel = explicitLevel || goalService.inferBreakdownLevel(content, goalText);
+      const levelLabel = targetLevel === "month" ? "月" : targetLevel === "week" ? "周" : "日";
+      new Notice(`拆解中（${levelLabel}级）：决策模型判定领域 → LLM 生成草案…`, 6000);
       const res = await goalService.aiBreakdown(
         (state: Record<string, unknown>, questions: Record<string, unknown>) =>
           this.decide(state, questions as Record<string, { type?: string; instructions?: string; criteria?: unknown }>),
         (messages: Array<{ role: string; content: string }>) => aiBridgeChat(messages, this.settings),
         goalText,
-        "month"
+        targetLevel
       );
       await goalService.appendDraft(this.app, tree, res.lines);
-      new Notice(`已生成 ${res.lines.length} 条草案 → vault/目标/${year}.md 的「AI 草稿」小节`, 8000);
+      new Notice(`已生成 ${res.lines.length} 条${levelLabel}级草案 → ${goalFolder}/${year}.md 的「AI 草稿」小节`, 8000);
       await this.app.workspace.getLeaf(false).openFile(tree.file);
     } catch (err) {
       new Notice("AI 拆解失败：" + (err as Error)?.message, 8000);
     }
   }
 
-  async formatCurrentNote(): Promise<void> {
-    const leaf = this.app.workspace.getMostRecentLeaf();
-    const view = (leaf && leaf.view ? leaf.view : null) as { file?: TFile } | null;
-    if (!view || !view.file || view.file.extension !== "md") {
-      new Notice("先打开一篇笔记");
+  async formatNoteFile(file: TFile): Promise<void> {
+    if (!file || file.extension !== "md") {
+      new Notice("先打开一篇 Markdown 笔记");
       return;
     }
     try {
       const { formatNote } = lazyRequire(() => require("./services/autoFormatService"), "autoFormatService");
-      const res = await formatNote(this.app, view.file, {
+      const res = await formatNote(this.app, file, {
         cjkSpace: this.settings.lintCjkSpace !== false,
         blockEmptyLines: this.settings.lintBlockEmptyLines !== false,
         dedupeYaml: this.settings.lintDedupeYaml !== false,
@@ -574,6 +575,16 @@ class ObsidianWorkbenchPlugin extends Plugin {
     } catch (err) {
       new Notice("格式化失败：" + (err as Error)?.message, 8000);
     }
+  }
+
+  async formatCurrentNote(): Promise<void> {
+    const leaf = this.app.workspace.getMostRecentLeaf();
+    const view = (leaf && leaf.view ? leaf.view : null) as { file?: TFile } | null;
+    if (!view || !view.file || view.file.extension !== "md") {
+      new Notice("先打开一篇笔记");
+      return;
+    }
+    await this.formatNoteFile(view.file);
   }
 
   openPomodoroFullscreen(): void {

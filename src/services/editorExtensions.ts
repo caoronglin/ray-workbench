@@ -12,7 +12,16 @@ import {
   type EditorSuggestTriggerInfo,
   type TFile
 } from "obsidian";
-import { validateFormulasAndEnvs } from "./academicService";
+
+/** 延迟加载 academicService，避免在插件冷启动注册编辑器扩展时提前载入 600+ 行排版引擎 */
+function getValidateFormulas(): ((content: string) => Array<{ line: number; message: string }>) | null {
+  try {
+    const mod = require("./academicService");
+    return typeof mod.validateFormulasAndEnvs === "function" ? mod.validateFormulasAndEnvs : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * CodeMirror 6 实时公式报错高亮扩展（基于 Obsidian 运行时内置 @codemirror/view 与 @codemirror/state）。
@@ -28,8 +37,10 @@ export function createMathDiagnosticExtension(isEnabled: () => boolean): unknown
     const buildDecorations = (view: any) => {
       const builder = new RangeSetBuilder();
       if (!isEnabled()) return builder.finish();
+      const validate = getValidateFormulas();
+      if (!validate) return builder.finish();
       const docText = view.state.doc.toString();
-      const issues = validateFormulasAndEnvs(docText);
+      const issues = validate(docText);
       if (!issues.length) return builder.finish();
 
       // 按行号去重并按文档偏移排序

@@ -1,5 +1,55 @@
-// @ts-nocheck -- 渐进迁移: 语法已迁 TS, 类型化排入后续批次
 "use strict";
+
+import type { App, DataAdapter, TFile } from "obsidian";
+import type { PluginSettings } from "../types";
+
+export type RagSettings = Partial<PluginSettings>;
+
+export interface RagChunk {
+  path: string;
+  heading?: string;
+  text: string;
+  vec?: number[];
+}
+
+export type RagVectorChunk = RagChunk & { vec: number[] };
+
+export interface RagSearchHit {
+  chunk: RagChunk;
+  index?: number;
+  score: number;
+  mode?: string;
+}
+
+export interface RagIndexData {
+  version: number;
+  model: string;
+  dim: number;
+  builtAt: string;
+  fileMtimes: Record<string, number>;
+  chunks: RagVectorChunk[];
+}
+
+interface ParsedSearchQuery {
+  phrases: string[];
+  excludes: string[];
+  exts: string[];
+  paths: string[];
+  terms: string[];
+  cleanQuery: string;
+}
+
+interface PostingEntry {
+  idx: number;
+  wtf: number;
+}
+
+interface InvertedIndex {
+  N: number;
+  postings: Map<string, PostingEntry[]>;
+  bodyLens: Float64Array;
+  avgLen: number;
+}
 
 /**
  * Hybrid AI RAG 搜索服务（SiliconFlow 向量 + Omnisearch 风格加权 BM25 + RRF 融合）：
@@ -16,7 +66,7 @@ const SKIP_DIR_NAMES = new Set([
   "4-存档", "muban", "panel"
 ]);
 
-function cosine(a, b) {
+function cosine(a: number[], b: number[]): number {
   let dot = 0, na = 0, nb = 0;
   const n = Math.min(a.length, b.length);
   for (let i = 0; i < n; i++) {
@@ -29,9 +79,9 @@ function cosine(a, b) {
 }
 
 /** 中英文混合分词器：英文/数字按词，中文按单字 + 相邻双字 bigram */
-function tokenizeForBm25(text) {
+function tokenizeForBm25(text: string): string[] {
   const s = String(text || "").toLowerCase();
-  const tokens = [];
+  const tokens: string[] = [];
   for (const m of s.matchAll(/[a-z0-9_@.-]+|[\u4e00-\u9fa5]+/g)) {
     const seg = m[0];
     if (/^[\u4e00-\u9fa5]+$/.test(seg)) {
@@ -54,21 +104,21 @@ function tokenizeForBm25(text) {
  *   - path:notes/    -> paths
  *   - 其余词         -> terms & cleanQuery
  */
-function parseSearchQuery(rawQuery) {
+function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
   let rest = String(rawQuery || "").trim();
-  const phrases = [];
-  const excludes = [];
-  const exts = [];
-  const paths = [];
+  const phrases: string[] = [];
+  const excludes: string[] = [];
+  const exts: string[] = [];
+  const paths: string[] = [];
 
-  rest = rest.replace(/"([^"]+)"/g, (_, p) => {
+  rest = rest.replace(/"([^"]+)"/g, (_, p: string) => {
     const clean = p.trim().toLowerCase();
     if (clean) phrases.push(clean);
     return " ";
   });
 
   const rawParts = rest.split(/\s+/).filter(Boolean);
-  const terms = [];
+  const terms: string[] = [];
   for (const part of rawParts) {
     if (part.startsWith("-") && part.length > 1) {
       excludes.push(part.slice(1).toLowerCase());
@@ -93,15 +143,15 @@ function parseSearchQuery(rawQuery) {
   };
 }
 
-const _invertedIndexCache = new WeakMap();
+const _invertedIndexCache = new WeakMap<RagChunk[], InvertedIndex>();
 
 /** 按 chunks 数组引用懒构建内存倒排索引（文件名 3.0x + 标题 2.0x + 正文 1.0x） */
-function getOrBuildInvertedIndex(chunks) {
+function getOrBuildInvertedIndex(chunks: RagChunk[]): InvertedIndex {
   let inv = _invertedIndexCache.get(chunks);
   if (inv) return inv;
 
   const N = chunks.length;
-  const postings = new Map();
+  const postings = new Map<string, PostingEntry[]>();
   const bodyLens = new Float64Array(N);
   let totalLen = 0;
 
@@ -115,7 +165,7 @@ function getOrBuildInvertedIndex(chunks) {
     bodyLens[i] = Math.max(1, bt.length);
     totalLen += bt.length;
 
-    const weighted = new Map();
+    const weighted = new Map<string, number>();
     for (const t of bt) weighted.set(t, (weighted.get(t) || 0) + 1.0);
     for (const t of ht) weighted.set(t, (weighted.get(t) || 0) + 2.0);
     for (const t of pt) weighted.set(t, (weighted.get(t) || 0) + 3.0);
@@ -136,7 +186,7 @@ function getOrBuildInvertedIndex(chunks) {
 }
 
 /** 本地 Omnisearch 风格倒排索引加权 BM25 检索（O(posting_len) 加速，k1=1.5, b=0.75） */
-function bm25SearchChunks(query, chunks, topK = 30) {
+function bm25SearchChunks(query: string, chunks: RagChunk[], topK = 30): Array<{ chunk: RagChunk; index: number; score: number }> {
   const parsed = parseSearchQuery(query);
   const effectiveQuery = parsed.cleanQuery || String(query || "").trim();
   const qTokens = tokenizeForBm25(effectiveQuery);
@@ -147,7 +197,7 @@ function bm25SearchChunks(query, chunks, topK = 30) {
   const k1 = 1.5;
   const b = 0.75;
 
-  const scores = new Map();
+  const scores = new Map<number, number>();
   for (const qt of qTokens) {
     const list = postings.get(qt);
     if (!list || !list.length) continue;
@@ -160,21 +210,21 @@ function bm25SearchChunks(query, chunks, topK = 30) {
     }
   }
 
-  const scored = [];
+  const scored: Array<{ chunk: RagChunk; index: number; score: number }> = [];
   for (const [idx, baseScore] of scores.entries()) {
     const c = chunks[idx];
     const pathLower = String(c.path || "").toLowerCase();
     if (parsed.exts.length && !parsed.exts.some((ext) => pathLower.endsWith(ext))) continue;
     if (parsed.paths.length && !parsed.paths.some((p) => pathLower.includes(p))) continue;
 
-    let fullLower = null;
+    let fullLower: string | null = null;
     if (parsed.excludes.length || parsed.phrases.length) {
       fullLower = `${pathLower}\n${String(c.heading || "").toLowerCase()}\n${String(c.text || "").toLowerCase()}`;
     }
-    if (parsed.excludes.length && parsed.excludes.some((ex) => fullLower.includes(ex))) continue;
+    if (parsed.excludes.length && fullLower !== null && parsed.excludes.some((ex) => fullLower!.includes(ex))) continue;
 
     let score = baseScore;
-    if (parsed.phrases.length) {
+    if (parsed.phrases.length && fullLower !== null) {
       let ok = true;
       for (const phrase of parsed.phrases) {
         if (fullLower.includes(phrase)) score += 3.0;
@@ -191,7 +241,7 @@ function bm25SearchChunks(query, chunks, topK = 30) {
 }
 
 /** 将检索命中的证据块组装为带 [[笔记#标题]] 溯源编号的问答上下文 */
-function buildCitationContext(query, hits) {
+function buildCitationContext(query: string, hits: RagSearchHit[]) {
   const citations = (hits || []).map((h, i) => {
     const base = String(h.chunk.path || "").replace(/\.md$/i, "");
     const wiki = h.chunk.heading ? `[[${base}#${h.chunk.heading}]]` : `[[${base}]]`;
@@ -214,9 +264,9 @@ function buildCitationContext(query, hits) {
 }
 
 /** RRF（Reciprocal Rank Fusion）倒数排名融合 */
-function reciprocalRankFusion(rankedLists, k = 60) {
-  const scores = new Map();
-  const itemByKey = new Map();
+function reciprocalRankFusion(rankedLists: RagSearchHit[][], k = 60): RagSearchHit[] {
+  const scores = new Map<string, number>();
+  const itemByKey = new Map<string, RagChunk>();
   for (const list of rankedLists) {
     list.forEach((item, rank) => {
       const key = `${item.chunk.path}::${item.chunk.heading || ""}::${item.chunk.text.slice(0, 60)}`;
@@ -225,22 +275,24 @@ function reciprocalRankFusion(rankedLists, k = 60) {
     });
   }
   return [...scores.entries()]
-    .map(([key, rrfScore]) => ({ chunk: itemByKey.get(key), score: rrfScore }))
+    .map(([key, rrfScore]) => ({ chunk: itemByKey.get(key)!, score: rrfScore }))
     .sort((a, b) => b.score - a.score);
 }
 
 /** 统一 POST JSON：优先 Obsidian requestUrl（绕 CORS），测试环境回退 fetch */
-async function postJson(url, headers, bodyObj) {
+async function postJson(url: string, headers: Record<string, string>, bodyObj: unknown): Promise<{ ok: boolean; status: number; data: any }> {
   const body = JSON.stringify(bodyObj);
+  let reqUrlFn: ((req: { url: string; method: string; headers: Record<string, string>; body: string; throw: boolean }) => Promise<{ status: number; json?: any; text?: string }>) | null = null;
   try {
     const obs = require("obsidian");
-    if (obs && typeof obs.requestUrl === "function") {
-      const res = await obs.requestUrl({ url, method: "POST", headers, body, throw: false });
-      const data = res.json ?? JSON.parse(res.text || "{}");
-      return { ok: res.status >= 200 && res.status < 300, status: res.status, data };
-    }
+    if (obs && typeof obs.requestUrl === "function") reqUrlFn = obs.requestUrl;
   } catch {
-    /* fallback to fetch */
+    reqUrlFn = null;
+  }
+  if (reqUrlFn) {
+    const res = await reqUrlFn({ url, method: "POST", headers, body, throw: false });
+    const data = res.json ?? JSON.parse(res.text || "{}");
+    return { ok: res.status >= 200 && res.status < 300, status: res.status, data };
   }
   const res = await fetch(url, { method: "POST", headers, body });
   const data = await res.json();
@@ -248,27 +300,34 @@ async function postJson(url, headers, bodyObj) {
 }
 
 class RagService {
-  constructor(getSettings, adapter, configDir) {
+  getSettings: () => RagSettings;
+  adapter: DataAdapter;
+  configDir: string;
+  index: RagIndexData | null;
+  _workerChunksRef: RagChunk[] | null;
+
+  constructor(getSettings: () => RagSettings, adapter: DataAdapter, configDir?: string) {
     this.getSettings = getSettings;
     this.adapter = adapter;
     this.configDir = configDir || ".obsidian";
     this.index = null;
+    this._workerChunksRef = null;
   }
 
-  base() {
+  base(): string {
     const s = this.getSettings();
     const raw = String(s.ragBaseUrl || "https://api.siliconflow.cn").trim();
     if (!/^https?:\/\//i.test(raw)) throw new Error("RAG Base URL 仅允许 http:// 或 https:// 协议");
     return raw.replace(/\/+$/, "");
   }
 
-  authHeaders() {
+  authHeaders(): Record<string, string> {
     const key = String(this.getSettings().ragApiKey || "").trim();
     if (!key) throw new Error("请先在插件设置中填写 SiliconFlow API Key");
     return { Authorization: "Bearer " + key, "Content-Type": "application/json" };
   }
 
-  async embed(texts) {
+  async embed(texts: string[]): Promise<number[][]> {
     const s = this.getSettings();
     const res = await postJson(this.base() + "/v1/embeddings", this.authHeaders(), {
       model: s.ragEmbedModel || "BAAI/bge-m3",
@@ -277,11 +336,11 @@ class RagService {
     if (!res.ok) {
       throw new Error("embeddings 失败：" + ((res.data && (res.data.message || res.data.error)) || res.status));
     }
-    const rows = (res.data.data || []).slice().sort((a, b) => a.index - b.index);
+    const rows = ((res.data.data || []) as Array<{ index: number; embedding: number[] }>).slice().sort((a, b) => a.index - b.index);
     return rows.map((r) => r.embedding);
   }
 
-  async rerank(query, documents) {
+  async rerank(query: string, documents: string[]): Promise<Array<{ index: number; score: number }>> {
     const s = this.getSettings();
     const res = await postJson(this.base() + "/v1/rerank", this.authHeaders(), {
       model: s.ragRerankModel || "BAAI/bge-reranker-v2-m3",
@@ -293,15 +352,15 @@ class RagService {
     if (!res.ok) {
       throw new Error("rerank 失败：" + ((res.data && (res.data.message || res.data.error)) || res.status));
     }
-    return (res.data.results || []).map((r) => ({ index: r.index, score: r.relevance_score }));
+    return ((res.data.results || []) as Array<{ index: number; relevance_score: number }>).map((r) => ({ index: r.index, score: r.relevance_score }));
   }
 
-  chunkText(text, maxChars) {
+  chunkText(text: string, maxChars?: number): Array<{ heading: string; text: string }> {
     const limit = maxChars || 600;
     const lines = text.split("\n");
-    const chunks = [];
+    const chunks: Array<{ heading: string; text: string }> = [];
     let heading = "";
-    let buf = [];
+    let buf: string[] = [];
 
     const flush = () => {
       const joined = buf.join("\n").trim();
@@ -326,12 +385,12 @@ class RagService {
     return chunks;
   }
 
-  scanRoots(app, settings) {
+  scanRoots(_app: App, settings: RagSettings): string[] {
     const raw = String(settings.ragFolders || "notes,vault,wiki,_posts");
     return raw.split(",").map((x) => x.trim()).filter(Boolean);
   }
 
-  shouldIndex(path, roots, privacyFolder) {
+  shouldIndex(path: string, roots: string[], privacyFolder: string): boolean {
     if (privacyFolder && (path + "/").startsWith(privacyFolder + "/")) return false;
     if (path.startsWith(this.configDir + "/") || path.startsWith(".obsidian/") || path.startsWith(".trash/")) return false;
     for (const d of SKIP_DIR_NAMES) {
@@ -341,11 +400,11 @@ class RagService {
     return roots.some((r) => path === r || path.startsWith(r + "/"));
   }
 
-  async loadIndex() {
+  async loadIndex(): Promise<RagIndexData | null> {
     if (this.index) return this.index;
     try {
       const raw = await this.adapter.read(`${this.configDir}/plugins/obsidian-workbench/${INDEX_FILE}`);
-      this.index = JSON.parse(raw);
+      this.index = JSON.parse(raw) as RagIndexData;
     } catch {
       this.index = null;
     }
@@ -364,16 +423,16 @@ class RagService {
     };
   }
 
-  async buildIndex(app, onProgress, opts) {
+  async buildIndex(app: App, onProgress?: ((done: number, total: number, msg: string) => void) | null, opts?: { forceFull?: boolean }) {
     const s = this.getSettings();
     if (!String(s.ragApiKey || "").trim()) throw new Error("请先在插件设置中填写 SiliconFlow API Key");
     const embedModel = s.ragEmbedModel || "BAAI/bge-m3";
     const forceFull = Boolean(opts && opts.forceFull);
     const roots = this.scanRoots(app, s);
     const privacyFolder = (s.privacyFolder || "").replace(/^\/+|\/+$/g, "");
-    const files = app.vault.getMarkdownFiles().filter((f) => this.shouldIndex(f.path, roots, privacyFolder));
+    const files = app.vault.getMarkdownFiles().filter((f: TFile) => this.shouldIndex(f.path, roots, privacyFolder));
 
-    const report = (done, total, msg) => {
+    const report = (done: number, total: number, msg: string) => {
       if (onProgress) onProgress(done, total, msg);
     };
 
@@ -385,25 +444,25 @@ class RagService {
       Array.isArray(existing.chunks)
     );
 
-    const oldMtimes = canIncremental ? existing.fileMtimes : {};
-    const oldChunksByPath = new Map();
-    if (canIncremental) {
+    const oldMtimes: Record<string, number> = canIncremental && existing ? existing.fileMtimes : {};
+    const oldChunksByPath = new Map<string, RagVectorChunk[]>();
+    if (canIncremental && existing) {
       for (const c of existing.chunks) {
         if (!oldChunksByPath.has(c.path)) oldChunksByPath.set(c.path, []);
-        oldChunksByPath.get(c.path).push(c);
+        oldChunksByPath.get(c.path)!.push(c);
       }
     }
 
-    const retainedVectors = [];
-    const changedFiles = [];
-    const nextMtimes = {};
+    const retainedVectors: RagVectorChunk[] = [];
+    const changedFiles: TFile[] = [];
+    const nextMtimes: Record<string, number> = {};
     let skipped = 0;
 
     for (const file of files) {
       const mtime = (file.stat && file.stat.mtime) || 0;
       nextMtimes[file.path] = mtime;
       if (canIncremental && oldMtimes[file.path] === mtime && oldChunksByPath.has(file.path)) {
-        retainedVectors.push(...oldChunksByPath.get(file.path));
+        retainedVectors.push(...oldChunksByPath.get(file.path)!);
         skipped += 1;
       } else {
         changedFiles.push(file);
@@ -416,7 +475,7 @@ class RagService {
 
     report(0, changedFiles.length, `扫描 ${files.length} 篇：复用 ${skipped} 篇，待更新 ${changedFiles.length} 篇`);
 
-    const chunks = [];
+    const chunks: RagChunk[] = [];
     let processed = 0;
     const BATCH = 16;
     for (const file of changedFiles) {
@@ -434,7 +493,7 @@ class RagService {
       if (processed % 40 === 0) report(processed, changedFiles.length, "已读取 " + processed + "/" + changedFiles.length);
     }
 
-    const newVectors = [];
+    const newVectors: RagVectorChunk[] = [];
     if (chunks.length) {
       report(0, chunks.length, "开始增量向量化（共 " + chunks.length + " 块）…");
       for (let i = 0; i < chunks.length; i += BATCH) {
@@ -473,14 +532,48 @@ class RagService {
    *   - 有索引 + 有 Key：向量 Top-K + 加权 BM25 Top-K -> RRF 融合 -> Rerank 精排
    *   - 有索引但无 Key（或离线模式）：纯本地 Omnisearch 风格加权 BM25 检索
    */
-  async search(query, opts) {
+  async search(query: string, opts?: { topK?: number; topN?: number; localOnly?: boolean }): Promise<Array<{ chunk: RagChunk; score: number; mode: string }>> {
     const s = this.getSettings();
     const index = await this.loadIndex();
     if (!index || !index.chunks.length) throw new Error("索引为空，请先构建 RAG 索引");
 
     const topK = (opts && opts.topK) || 30;
     const topN = (opts && opts.topN) || 8;
-    const bm25Hits = bm25SearchChunks(query, index.chunks, topK);
+    const parsed = parseSearchQuery(query);
+    let bm25Hits: Array<{ chunk: RagChunk; index: number; score: number }> | null = null;
+    const canOffloadWorker =
+      typeof Worker !== "undefined" &&
+      index.chunks.length >= 200 &&
+      !parsed.phrases.length &&
+      !parsed.excludes.length &&
+      !parsed.exts.length &&
+      !parsed.paths.length;
+    if (canOffloadWorker) {
+      try {
+        const wb = require("../core/workerBridge");
+        if (this._workerChunksRef !== index.chunks) {
+          const ok = await wb.indexChunksInWorker(
+            index.chunks.map((c) => ({ path: c.path, heading: c.heading, text: c.text }))
+          );
+          if (ok) this._workerChunksRef = index.chunks;
+        }
+        if (this._workerChunksRef === index.chunks) {
+          const wHits = await wb.searchInWorker(parsed.cleanQuery || query, topK);
+          if (Array.isArray(wHits)) {
+            bm25Hits = wHits.map((h: { index: number; chunk: RagChunk; score: number }) => ({
+              chunk: index.chunks[h.index] || h.chunk,
+              index: h.index,
+              score: h.score
+            }));
+          }
+        }
+      } catch {
+        bm25Hits = null;
+      }
+    }
+    if (!bm25Hits) {
+      bm25Hits = bm25SearchChunks(query, index.chunks, topK);
+    }
 
     // 离线 / 无 Key 降级：直接返回加权 BM25 词法结果
     if (!String(s.ragApiKey || "").trim() || (opts && opts.localOnly)) {
@@ -495,10 +588,9 @@ class RagService {
       throw new Error("索引与当前嵌入模型不一致，请重建索引");
     }
 
-    const parsed = parseSearchQuery(query);
     const embedQuery = parsed.cleanQuery || query;
     const qvec = (await this.embed([embedQuery]))[0];
-    const vecHits = index.chunks
+    const vecHits: RagSearchHit[] = index.chunks
       .filter((c) => {
         const p = String(c.path || "").toLowerCase();
         if (parsed.exts.length && !parsed.exts.some((ext) => p.endsWith(ext))) return false;
@@ -506,14 +598,14 @@ class RagService {
         if (parsed.excludes.length && parsed.excludes.some((ex) => `${p}\n${c.text}`.toLowerCase().includes(ex))) return false;
         return true;
       })
-      .map((c) => ({ chunk: c, score: cosine(qvec, c.vec) }))
+      .map((c) => ({ chunk: c, score: cosine(qvec, c.vec || []) }))
       .sort((a, b) => b.score - a.score)
       .slice(0, topK);
 
     // RRF 融合向量与 BM25
     const fused = reciprocalRankFusion([vecHits, bm25Hits], 60).slice(0, topK);
 
-    let order;
+    let order: Array<{ chunk: RagChunk; score: number; mode: string }>;
     try {
       const rr = await this.rerank(
         embedQuery,
@@ -527,7 +619,7 @@ class RagService {
   }
 
   /** RAG 溯源问答：Hybrid 检索证据 + 可选 LLM 合成（无 AI Key 自动降级为结构化证据摘要） */
-  async askWithCitations(query, opts) {
+  async askWithCitations(query: string, opts?: { topN?: number; localOnly?: boolean }) {
     const hits = await this.search(query, { topK: 24, topN: (opts && opts.topN) || 6, localOnly: opts && opts.localOnly });
     const built = buildCitationContext(query, hits);
     const s = this.getSettings();

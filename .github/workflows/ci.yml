@@ -38,6 +38,9 @@ jobs:
       - name: Core regression tests
         run: node --test scripts/verify-core.mjs
 
+      - name: Full unit test suite
+        run: pnpm test
+
       - name: Ablation test suite (8 experiments)
         run: pnpm test:ablation
 

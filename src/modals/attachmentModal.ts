@@ -1,9 +1,8 @@
-// @ts-nocheck -- 批2机械迁移: 类型化排入队列
 "use strict";
 
 import { fmtSize } from "../utils";
 
-import { Modal, Notice } from "obsidian";
+import { Modal, Notice, type App } from "obsidian";
 import { auditVault, archiveOrphans } from "../services/attachmentService";
 import { AttachmentPreviewModal } from "./attachmentPreviewModal";
 
@@ -12,8 +11,14 @@ import { AttachmentPreviewModal } from "./attachmentPreviewModal";
  * 附件管理器：孤儿附件 / 坏引用 / 体积榜，支持勾选批量归档。
  */
 class AttachmentModal extends Modal {
-  constructor(app, plugin) {
-    super(app, plugin);
+  plugin: any;
+  report: any;
+  selected: Set<string>;
+  tab: "orphans" | "missing" | "size";
+  archiveBtn: HTMLButtonElement | null = null;
+
+  constructor(app: App, plugin: any) {
+    super(app);
     this.plugin = plugin;
     this.report = null;
     this.selected = new Set();
@@ -28,12 +33,12 @@ class AttachmentModal extends Modal {
   async audit() {
     const { contentEl } = this;
     const status = contentEl.querySelector(".owb-att-status");
-    if (status) status.setText("扫描中…");
+    if (status) status.textContent = "扫描中…";
     try {
       this.report = await auditVault(this.app);
       this.selected.clear();
     } catch (e) {
-      new Notice("附件扫描失败：" + e.message, 8000);
+      new Notice("附件扫描失败：" + (e as Error)?.message, 8000);
       this.report = null;
     }
     this.render();
@@ -61,7 +66,7 @@ class AttachmentModal extends Modal {
     });
 
     const toolbar = contentEl.createDiv({ cls: "owb-att-toolbar" });
-    const mkTab = (key, label) => {
+    const mkTab = (key: "orphans" | "missing" | "size", label: string) => {
       const b = toolbar.createEl("button", { cls: this.tab === key ? "mod-cta" : "", text: label });
       b.addEventListener("click", () => {
         this.tab = key;
@@ -147,14 +152,14 @@ class AttachmentModal extends Modal {
   async doArchive() {
     const r = this.report;
     if (!r) return;
-    const files = r.orphans.filter((f) => this.selected.has(f.path));
+    const files = r.orphans.filter((f: any) => this.selected.has(f.path));
     if (!files.length) return;
     try {
       const res = await archiveOrphans(this.app, files, "附件管理器");
       new Notice(`已归档 ${res.moved.length} 个附件 → ${res.destDir}${res.failed.length ? `，失败 ${res.failed.length}` : ""}`, 7000);
       await this.audit();
     } catch (e) {
-      new Notice("归档失败：" + e.message, 8000);
+      new Notice("归档失败：" + (e as Error)?.message, 8000);
     }
   }
 }

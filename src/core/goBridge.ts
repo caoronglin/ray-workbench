@@ -121,7 +121,8 @@ export async function pingGoDaemon(
   try {
     const res = await requestJson(`${base}/health`, {
       method: "GET",
-      headers: { "X-Request-Id": nextReqId() }
+      headers: { "X-Request-Id": nextReqId() },
+      timeoutMs: 1200
     });
     if (res.ok) {
       daemonCircuitOpenUntil = 0;

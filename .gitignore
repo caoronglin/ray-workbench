@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release-assets/
+bin/
+workbench.wasm
+wasm_exec.js
+.rag-index.json
+meta.json
+*.tsbuildinfo

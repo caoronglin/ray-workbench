@@ -97,25 +97,47 @@ export async function requestJson<T = any>(
     method?: "GET" | "POST" | "PUT" | "DELETE";
     headers?: Record<string, string>;
     body?: unknown;
+    timeoutMs?: number;
   } = {}
 ): Promise<{ ok: boolean; status: number; data: T }> {
   const safeUrl = assertSafeHttpUrl(url, "HTTP 请求");
   const method = opts.method || "GET";
   const headers = opts.headers || {};
   const body = opts.body !== undefined ? JSON.stringify(opts.body) : undefined;
+  const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 0;
 
+  const withTimeout = <R>(p: Promise<R>): Promise<R> => {
+    if (!timeoutMs) return p;
+    return new Promise<R>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`HTTP 请求超时 (${timeoutMs}ms)`)), timeoutMs);
+      p.then(
+        (v) => { clearTimeout(timer); resolve(v); },
+        (e) => { clearTimeout(timer); reject(e); }
+      );
+    });
+  };
+
+  let reqUrlFn: ((req: any) => Promise<any>) | null = null;
   try {
     const obs = require("obsidian");
-    if (obs && typeof obs.requestUrl === "function") {
-      const res = await obs.requestUrl({ url: safeUrl, method, headers, body, throw: false });
-      const data = (res.json ?? JSON.parse(res.text || "{}")) as T;
-      return { ok: res.status >= 200 && res.status < 300, status: res.status, data };
-    }
+    if (obs && typeof obs.requestUrl === "function") reqUrlFn = obs.requestUrl;
   } catch {
-    /* fallback to global fetch in Node test env */
+    reqUrlFn = null;
   }
 
-  const res = await fetch(safeUrl, { method, headers, body });
-  const data = (await res.json()) as T;
-  return { ok: res.ok, status: res.status, data };
+  if (reqUrlFn) {
+    const res = await withTimeout(reqUrlFn({ url: safeUrl, method, headers, body, throw: false }));
+    const data = (res.json ?? JSON.parse(res.text || "{}")) as T;
+    return { ok: res.status >= 200 && res.status < 300, status: res.status, data };
+  }
+
+  const ctrl = timeoutMs && typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(safeUrl, { method, headers, body, signal: ctrl ? ctrl.signal : undefined });
+    const data = (await res.json()) as T;
+    return { ok: res.ok, status: res.status, data };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

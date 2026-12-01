@@ -18,14 +18,20 @@ interface TaskRow {
 
 const MAX_SCAN = 300;
 
-async function scanAllTasks(app: App, settings: { tasksScanFolders?: string }): Promise<TaskRow[]> {
+async function scanAllTasks(
+  app: App,
+  settings: { tasksScanFolders?: string; privacyFolder?: string }
+): Promise<TaskRow[]> {
   const tasks: TaskRow[] = [];
   const files = app.vault.getMarkdownFiles();
   const folders = String(settings.tasksScanFolders || "").trim();
+  const privacy = String(settings.privacyFolder || "").replace(/^\/+|\/+$/g, "");
+  const cfgDir = ((app.vault as any).configDir || ".obsidian").replace(/^\/+|\/+$/g, "");
 
   for (const file of files) {
     const path = file.path;
-    if (path.startsWith(".obsidian/") || path.startsWith(".trash/")) continue;
+    if (path.startsWith(cfgDir + "/") || path.startsWith(".trash/") || path.startsWith("4-存档/")) continue;
+    if (privacy && (path === privacy || path.startsWith(privacy + "/"))) continue;
     if (folders) {
       const roots = folders.split(",").map((x) => x.trim()).filter(Boolean);
       if (roots.length && !roots.some((r) => path === r || path.startsWith(r + "/"))) continue;
@@ -56,7 +62,11 @@ async function scanAllTasks(app: App, settings: { tasksScanFolders?: string }): 
 }
 
 class TaskCenterModal extends Modal {
-  plugin: import("obsidian").Plugin & { settings: { tasksPath?: string } };
+  plugin: import("obsidian").Plugin & {
+    settings: { tasksPath?: string; privacyFolder?: string };
+    refreshWorkbenchViews?: () => void;
+  };
+  filterText = "";
 
   constructor(app: App, plugin: TaskCenterModal["plugin"]) {
     super(app);
@@ -78,7 +88,7 @@ class TaskCenterModal extends Modal {
     const addRow = contentEl.createDiv({ cls: "owb-task-add" });
     const input = addRow.createEl("input", {
       cls: "owb-rag-input",
-      attr: { type: "text", placeholder: "新任务，回车保存到 " + this.plugin.settings.tasksPath }
+      attr: { type: "text", placeholder: "新任务，回车保存到 " + (this.plugin.settings.tasksPath || "vault/任务.md") }
     });
     input.addEventListener("keydown", async (ev) => {
       if (ev.key !== "Enter") return;
@@ -87,55 +97,83 @@ class TaskCenterModal extends Modal {
       try {
         await this.addTask(text);
         input.value = "";
+        this.plugin.refreshWorkbenchViews?.();
         await this.render();
       } catch (err) {
         new Notice("写入失败：" + (err as Error)?.message);
       }
     });
 
-    const tasks = await scanAllTasks(this.app, { tasksScanFolders: undefined });
+    const filterRow = contentEl.createDiv({ cls: "owb-task-add" });
+    const filterIn = filterRow.createEl("input", {
+      cls: "owb-rag-input",
+      attr: { type: "search", placeholder: "筛选任务关键字或目录…", value: this.filterText }
+    });
+
+    const tasks = await scanAllTasks(this.app, { privacyFolder: this.plugin.settings.privacyFolder });
     const count = contentEl.createDiv({
       cls: "owb-muted",
       text: tasks.length >= MAX_SCAN ? `仅显示前 ${MAX_SCAN} 条（全库更多）` : `全库未完成 ${tasks.length} 条`
     });
+    const listWrap = contentEl.createDiv();
 
-    if (!tasks.length) {
-      contentEl.createDiv({ cls: "owb-muted", text: "🎉 没有待办任务" });
-      return;
-    }
-
-    // 按文件分组
-    const groups = new Map();
-    for (const t of tasks) {
-      const g = t.file.parent ? t.file.parent.path || "(根目录)" : "(根目录)";
-      if (!groups.has(g)) groups.set(g, []);
-      groups.get(g).push(t);
-    }
-
-    for (const [folder, list] of groups) {
-      const section = contentEl.createDiv({ cls: "owb-task-group" });
-      section.createDiv({
-        cls: "owb-task-folder",
-        text: `${folder} (${list.length})`
-      });
-      for (const t of list) {
-        const row = section.createDiv({ cls: "owb-task-row" });
-        row.style.paddingLeft = String(4 + Math.min(t.indent, 8) * 6) + "px";
-        const cb = row.createEl("input", { attr: { type: "checkbox" } });
-        cb.addEventListener("change", async () => {
-          try {
-            await toggleTaskInFile(this.app, t.file, t.line);
-            new Notice("✓ 已完成：" + t.text.slice(0, 30));
-            await this.render();
-          } catch (err) {
-            new Notice("更新失败：" + (err as Error)?.message);
-            await this.render();
-          }
-        });
-        const link = row.createEl("a", { cls: "owb-link", text: t.text.slice(0, 64) });
-        link.addEventListener("click", () => this.app.workspace.getLeaf(false).openFile(t.file));
+    const paintList = () => {
+      listWrap.empty();
+      const kw = this.filterText.trim().toLowerCase();
+      const visible = kw
+        ? tasks.filter((t) => t.text.toLowerCase().includes(kw) || t.file.path.toLowerCase().includes(kw))
+        : tasks;
+      count.setText(
+        kw
+          ? `筛选显示 ${visible.length} / ${tasks.length} 条`
+          : tasks.length >= MAX_SCAN
+            ? `仅显示前 ${MAX_SCAN} 条（全库更多）`
+            : `全库未完成 ${tasks.length} 条`
+      );
+      if (!visible.length) {
+        listWrap.createDiv({ cls: "owb-muted", text: kw ? "没有匹配该关键字的任务" : "🎉 没有待办任务" });
+        return;
       }
-    }
+
+      const groups = new Map<string, TaskRow[]>();
+      for (const t of visible) {
+        const g = t.file.parent ? t.file.parent.path || "(根目录)" : "(根目录)";
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g)!.push(t);
+      }
+
+      for (const [folder, list] of groups) {
+        const section = listWrap.createDiv({ cls: "owb-task-group" });
+        section.createDiv({
+          cls: "owb-task-folder",
+          text: `${folder} (${list.length})`
+        });
+        for (const t of list) {
+          const row = section.createDiv({ cls: "owb-task-row" });
+          row.style.paddingLeft = String(4 + Math.min(t.indent, 8) * 6) + "px";
+          const cb = row.createEl("input", { attr: { type: "checkbox" } });
+          cb.addEventListener("change", async () => {
+            try {
+              await toggleTaskInFile(this.app, t.file, t.line);
+              new Notice("✓ 已完成：" + t.text.slice(0, 30));
+              this.plugin.refreshWorkbenchViews?.();
+              await this.render();
+            } catch (err) {
+              new Notice("更新失败：" + (err as Error)?.message);
+              await this.render();
+            }
+          });
+          const link = row.createEl("a", { cls: "owb-link", text: t.text.slice(0, 64) });
+          link.addEventListener("click", () => this.app.workspace.getLeaf(false).openFile(t.file));
+        }
+      }
+    };
+
+    filterIn.addEventListener("input", () => {
+      this.filterText = filterIn.value;
+      paintList();
+    });
+    paintList();
   }
 
   async addTask(text: string): Promise<void> {

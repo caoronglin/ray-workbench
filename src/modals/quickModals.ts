@@ -1,4 +1,3 @@
-// @ts-nocheck
 "use strict";
 
 import { FuzzySuggestModal, Modal, Notice, renderResults, type App, type FuzzyMatch, type TFile } from "obsidian";
@@ -6,12 +5,14 @@ import { diagnoseVault, ensureSafeGitignore } from "../services/doctorService";
 
 // ── DoctorModal ──
 class DoctorModal extends Modal {
-  constructor(app, plugin) {
+  plugin: any;
+
+  constructor(app: App, plugin: any) {
     super(app);
     this.plugin = plugin;
   }
 
-  async onOpen() {
+  async onOpen(): Promise<void> {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("owb-modal");

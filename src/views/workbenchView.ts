@@ -136,7 +136,7 @@ class WorkbenchView extends ItemView {
 
   /** 热力日历：按天+规模缓存，避免每次 render 全量遍历 550+ 文件 */
   getHeat(perfOut?: Record<string, unknown>): import("../services/heatmapService").HeatmapData {
-    const weeks = this.plugin.settings.heatmapWeeks || 26;
+    const weeks = this.plugin.settings.heatmapWeeks || 52;
     const todayKey = formatDate(new Date(), "YYYY-MM-DD");
     let count = 0;
     try {
@@ -188,7 +188,7 @@ class WorkbenchView extends ItemView {
       this._statPrev[it.label] = it.value;
       cell.createDiv({ cls: "owb-stat-label", text: it.label });
       if (it.label === "今日写作") {
-        writingStats(this.app, { privacyFolder: this.plugin.settings.privacyFolder }).then((ws) => {
+        writingStats(this.app, { privacyFolder: this.plugin.settings.privacyFolder, todayOnly: true }).then((ws) => {
           if (!vEl.isConnected) return;
           this._lastWritingWords = ws.todayWords;
           const nextTxt = `${ws.todayWords} 字`;
@@ -276,7 +276,14 @@ class WorkbenchView extends ItemView {
         const name = row.createSpan({ cls: "owb-tag-name", text: "#" + t.tag });
         name.setAttribute("title", `#${t.tag} · ${t.count} 次`);
         name.addEventListener("click", () => {
-          this.app.workspace.openLinkText("#" + t.tag, "", false);
+          const gs = (this.app as any).internalPlugins?.plugins?.["global-search"]?.instance;
+          if (gs && typeof gs.openGlobalSearch === "function") {
+            gs.openGlobalSearch(`tag:#${t.tag}`);
+          } else if (this.plugin.isFeatureEnabled("ragSearch")) {
+            this.plugin.activateRagView();
+          } else {
+            this.app.workspace.openLinkText("#" + t.tag, "", false);
+          }
         });
         const track = row.createDiv({ cls: "owb-tag-track" });
         const fill = track.createDiv({ cls: "owb-tag-fill" });
@@ -457,6 +464,7 @@ class WorkbenchView extends ItemView {
     };
     mkBtn("今日日记", "calendar-days", true, () => this.openOrCreateDailyNote());
     mkBtn("功能速览", "compass", false, () => this.plugin.openCommandPalette());
+    if (this.plugin.isFeatureEnabled("goals")) mkBtn("目标", "target", false, () => this.plugin.openYearGoals());
     if (this.plugin.isFeatureEnabled("tasks")) mkBtn("任务", "list-checks", false, () => this.plugin.openTaskCenter());
     if (this.plugin.isFeatureEnabled("quickCapture")) mkBtn("闪念", "zap", false, () => this.plugin.openQuickCapture());
     if (this.plugin.isFeatureEnabled("attachments")) mkBtn("附件", "paperclip", false, () => this.plugin.openAttachmentModal());
@@ -673,7 +681,7 @@ class WorkbenchView extends ItemView {
 
     // 目标卡（年=月=周=日）
     if (this.plugin.isFeatureEnabled("goals")) {
-      const tree = await loadGoalTree(this.app, new Date().getFullYear());
+      const tree = await loadGoalTree(this.app, new Date().getFullYear(), this.plugin.settings.goalFolder);
       const goalCard = sideCol.createDiv({ cls: "owb-card" });
       const gh = goalCard.createDiv({ cls: "owb-card-title-row" });
       if (!tree) {
@@ -722,7 +730,6 @@ class WorkbenchView extends ItemView {
             const cb = row.createEl("input", { attr: { type: "checkbox" } });
             cb.addEventListener("change", async () => {
               try {
-                const { toggleTaskInFile } = require("../services/vaultStats");
                 await toggleTaskInFile(this.app, tree.file, t.line);
                 this.invalidateHeat();
                 await this.render();
@@ -858,7 +865,7 @@ class WorkbenchView extends ItemView {
 
     const bar = card.createDiv({ cls: "owb-rag-inline" });
     const input = bar.createEl("input", {
-      attr: { type: "text", placeholder: "问点什么，例如：BSA-seq 关联区间怎么筛" }
+      attr: { type: "text", placeholder: "问点什么，例如：BSA-seq 关联区间怎么筛", value: this._ragQuery || "" }
     });
     const go = async () => {
       const q = input.value.trim();

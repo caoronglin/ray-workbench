@@ -221,7 +221,8 @@ test("Bundled v3.0 main.js loads cleanly and exposes feature toggle APIs", () =>
   try {
     const bundlePath = path.join(rootDir, "main.js");
     delete require.cache[bundlePath];
-    const PluginClass = require(bundlePath);
+    const bundleMod = require(bundlePath);
+    const PluginClass = bundleMod.default || bundleMod;
     assert.equal(typeof PluginClass.prototype.isFeatureEnabled, "function");
     assert.equal(typeof PluginClass.prototype.applyFeatureState, "function");
     assert.equal(typeof PluginClass.prototype.openAIQuizModal, "function");
@@ -397,7 +398,7 @@ test("v3.3 heatmap: 日期网格对齐 / 分级 / streak / 排除规则", () => 
 });
 
 test("v3.3 wallpaper: bing.cnortles.top URL 构造与自定义覆盖", () => {
-  const wp = require(path.join(rootDir, "src/services/wallpaperService.ts"));
+  const wp = require(path.join(rootDir, "src/services/dashboardWidgets.ts"));
   assert.equal(wp.wallpaperUrl({}), "https://bing.cnortles.top/api/daily");
   assert.equal(
     wp.wallpaperUrl({ wallpaperMode: "random" }),
@@ -513,19 +514,19 @@ test("v3.4 sharp: 相对 manifest.dir 必须拼成绝对路径再 require", () =
   assert.equal(typeof img.engineInfo().error, "string");
 });
 
-test("v3.4 codeRunner: JS 沙箱执行与错误捕获", () => {
+test("v3.4 codeRunner: JS 沙箱执行与错误捕获", async () => {
   const { runJs } = require(path.join(rootDir, "src/services/codeRunner.ts"));
-  const ok = runJs("console.log('hello'); return 1 + 1;");
+  const ok = await runJs("console.log('hello'); return 1 + 1;");
   assert.equal(ok.ok, true);
   assert.match(ok.output, /hello/);
   assert.match(ok.output, /2/);
 
-  const bad = runJs("throw new Error('boom')");
+  const bad = await runJs("throw new Error('boom')");
   assert.equal(bad.ok, false);
   assert.match(bad.output, /boom/);
 
   // 不暴露 require/fetch
-  const noReq = runJs("return typeof require");
+  const noReq = await runJs("return typeof require");
   assert.match(noReq.output, /undefined/);
 });
 
@@ -575,7 +576,7 @@ test("v3.5 stats: 标签统计与附件聚合", () => {
 });
 
 test("v3.5 bases style: 片段包含关键选择器", () => {
-  const { BASE_STYLE_CSS } = require(path.join(rootDir, "src/styles/basesStyle.ts"));
+  const { BASE_STYLE_CSS } = require(path.join(rootDir, "src/services/baseService.ts"));
   assert.match(BASE_STYLE_CSS, /\.mt-command-bar/);
   assert.match(BASE_STYLE_CSS, /\.mt-gallery-card/);
   assert.ok(BASE_STYLE_CSS.length > 300);
@@ -642,7 +643,7 @@ test("v3.8-A heatmap: .trash-1000/ 回收站文件不计入热力", () => {
 });
 
 test("v3.8-A quote/weather: render 不被网络阻塞(SWR 缓存读写)", async () => {
-  const quote = require(path.join(rootDir, "src/services/quoteService.ts"));
+  const quote = require(path.join(rootDir, "src/services/dashboardWidgets.ts"));
   // fake storage：模拟 localStorage
   const store = new Map();
   const fakeStorage = {
@@ -650,13 +651,13 @@ test("v3.8-A quote/weather: render 不被网络阻塞(SWR 缓存读写)", async 
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: (k) => store.delete(k)
   };
-  assert.equal(typeof quote.getCachedSnapshot, "function");
+  assert.equal(typeof quote.quoteSnapshot, "function");
   // 无缓存时 snapshot 为 null（视图先渲染骨架）
-  const snap = quote.getCachedSnapshot(fakeStorage);
+  const snap = quote.quoteSnapshot(fakeStorage);
   assert.equal(snap, null);
   // 写入缓存后 snapshot 立即可用（离线也有内容）
   fakeStorage.setItem("owb-quote-cache", JSON.stringify({ key: "2026-11-24", data: { content: "旧诗", author: "A", origin: "B" } }));
-  const snap2 = quote.getCachedSnapshot(fakeStorage);
+  const snap2 = quote.quoteSnapshot(fakeStorage);
   assert.ok(snap2 && snap2.content === "旧诗");
   // getQuote 成功后应回写缓存（注入 fetcher，不发真网络）
   const data = await quote.getQuote(true, fakeStorage, async () => ({
@@ -669,7 +670,7 @@ test("v3.8-A quote/weather: render 不被网络阻塞(SWR 缓存读写)", async 
   assert.ok(saved && saved.data && saved.data.content);
   // 失败时不清空旧缓存（stale 保留）
   fakeStorage.setItem("owb-quote-cache", JSON.stringify({ key: "old", data: { content: "keep" } }));
-  quote.saveSnapshot(fakeStorage, null); // 失败路径
+  quote.saveQuoteSnapshot(fakeStorage, null); // 失败路径
   const kept = JSON.parse(fakeStorage.getItem("owb-quote-cache"));
   assert.equal(kept.data.content, "keep");
 });
@@ -850,8 +851,9 @@ test("v3.16 zotero: URL 构造 / 条目解析 / 引用 / 笔记生成 / 幂等�
   // 1) libraryPrefix
   assert.equal(zs.libraryPrefix(settings), "/users/4321");
   assert.equal(zs.libraryPrefix({ ...settings, zoteroLibraryType: "group" }), "/groups/4321");
-  assert.equal(zs.isConfigured(settings), true);
-  assert.equal(zs.isConfigured({ zoteroApiKey: "", zoteroUserId: "1" }), false);
+  assert.equal(zs.isCloudConfigured(settings), true);
+  assert.equal(zs.isCloudConfigured({ zoteroApiKey: "", zoteroUserId: "1" }), false);
+  assert.equal(zs.isConfigured({ zoteroApiKey: "", zoteroUserId: "1", zoteroUseLocalApi: false }), false);
 
   // 2) searchItems: 注入 fetcher 验 URL 与解析
   const seen = [];
@@ -919,7 +921,7 @@ test("v3.16 zotero: URL 构造 / 条目解析 / 引用 / 笔记生成 / 幂等�
   assert.match(md, /tags: \[lit\/soybean, lit\/genome-assembly\]/);
   assert.match(md, /# A Chromosome-scale Genome of Soybean/);
   assert.match(md, /高质量基因组组装/);
-  assert.match(md, /## 笔记/);
+  assert.match(md, /## 批注与阅读笔记/);
 
   // 5) 幂等导入（key 唯一）：同一 key 第二次为更新而非重复建
   const writes = [];
@@ -1384,4 +1386,294 @@ test("v3.30 Markdown Linter & Formatter: detects heading jumps/unclosed fence an
   assert.ok(cleaned.text.includes("const a = 1;   "), "Must preserve trailing spaces inside code fences");
   assert.ok(!cleaned.text.includes("### Jump   "), "Must strip trailing spaces outside code fences");
   assert.ok(!cleaned.text.includes("\n\n\n\n"), "Must compress excessive blank lines");
+});
+
+// ── v4.5+ 深度优化回归测试 ──
+function makeMockVault(initial = {}) {
+  const files = new Map();
+  const fileObjs = new Map();
+  const folders = new Set();
+  const register = (p, text) => {
+    const clean = String(p).replace(/^\/+/, "");
+    const parts = clean.split("/");
+    for (let i = 1; i < parts.length; i++) folders.add(parts.slice(0, i).join("/"));
+    const name = parts[parts.length - 1];
+    const dot = name.lastIndexOf(".");
+    const obj = {
+      path: clean,
+      name,
+      basename: dot > 0 ? name.slice(0, dot) : name,
+      extension: dot > 0 ? name.slice(dot + 1) : "",
+      stat: { size: Buffer.byteLength(text, "utf8"), ctime: Date.now(), mtime: Date.now() }
+    };
+    files.set(clean, text);
+    fileObjs.set(clean, obj);
+    return obj;
+  };
+  for (const [k, v] of Object.entries(initial)) register(k, v);
+  const vault = {
+    configDir: ".obsidian",
+    getAbstractFileByPath(p) {
+      const clean = String(p).replace(/^\/+/, "");
+      if (fileObjs.has(clean)) return fileObjs.get(clean);
+      if (folders.has(clean)) return { path: clean, children: [] };
+      return null;
+    },
+    getMarkdownFiles() {
+      return [...fileObjs.values()].filter((f) => f.extension === "md");
+    },
+    getFiles() {
+      return [...fileObjs.values()];
+    },
+    async createFolder(p) {
+      folders.add(String(p).replace(/^\/+/, ""));
+    },
+    async read(f) {
+      return files.get(f.path) ?? "";
+    },
+    async cachedRead(f) {
+      return files.get(f.path) ?? "";
+    },
+    async create(p, content) {
+      return register(p, content);
+    },
+    async createBinary(p, buf) {
+      const size = buf ? buf.byteLength || 0 : 0;
+      const obj = register(p, "");
+      obj.stat.size = size;
+      return obj;
+    },
+    async modify(f, content) {
+      files.set(f.path, content);
+      f.stat.size = Buffer.byteLength(content, "utf8");
+    },
+    async process(f, fn) {
+      const next = fn(files.get(f.path) ?? "");
+      await vault.modify(f, next);
+      return next;
+    }
+  };
+  return { files, vault };
+}
+
+test("feishuService: Task v2 CRUD/sync idempotency, OKR list & goal progress card", async () => {
+  const {
+    listFeishuTasks,
+    createFeishuTask,
+    syncFeishuTasksToVault,
+    listFeishuOkrs,
+    pushGoalProgressToFeishu
+  } = require(path.join(rootDir, "src/services/feishuService.ts"));
+  const { files, vault } = makeMockVault({
+    "vault/任务.md": "---\ntags: [tasks]\n---\n\n# 任务\n\n- [ ] 已有任务 <!-- feishu:guid-old -->\n"
+  });
+  const settings = {
+    feishuAppId: "cli_test",
+    feishuAppSecret: "sec_test",
+    feishuWebhookUrl: "https://open.feishu.cn/open-apis/bot/v2/hook/test",
+    tasksPath: "vault/任务.md"
+  };
+  let webhookBody = null;
+  const requester = async (req) => {
+    if (req.url.includes("/auth/v3/tenant_access_token")) {
+      return { status: 200, json: { code: 0, tenant_access_token: "tok-1" } };
+    }
+    if (req.url.includes("/task/v2/tasks") && req.method === "GET") {
+      return {
+        status: 200,
+        json: {
+          code: 0,
+          data: {
+            items: [
+              { guid: "guid-old", summary: "已有任务", completed_at: "0" },
+              { guid: "guid-new", summary: "补齐单测", completed_at: "0", due: { timestamp: String(new Date("2026-12-10T10:00:00Z").getTime()) } },
+              { guid: "guid-done", summary: "已完成忽略", completed_at: "1733000000" }
+            ]
+          }
+        }
+      };
+    }
+    if (req.url.includes("/task/v2/tasks") && req.method === "POST") {
+      const payload = JSON.parse(req.body);
+      return { status: 200, json: { code: 0, data: { task: { guid: "guid-created", summary: payload.summary } } } };
+    }
+    if (req.url.includes("/okr/v1/users/me/okrs")) {
+      return {
+        status: 200,
+        json: {
+          code: 0,
+          data: {
+            okr_list: [{
+              objective_list: [{
+                id: "obj-1",
+                content: "完成 v4.5 插件优化",
+                progress_rate: { percent: 80 },
+                kr_list: [{ content: "消除 @ts-nocheck", progress_rate: { percent: 100 } }]
+              }]
+            }]
+          }
+        }
+      };
+    }
+    if (req.url.includes("/bot/v2/hook/")) {
+      webhookBody = JSON.parse(req.body);
+      return { status: 200, json: { code: 0 } };
+    }
+    return { status: 404, json: { code: 404 } };
+  };
+
+  const tasks = await listFeishuTasks(settings, requester);
+  assert.equal(tasks.length, 3);
+  assert.equal(tasks[1].dueDate, "2026-12-10");
+  assert.equal(tasks[2].completed, true);
+
+  const created = await createFeishuTask(settings, "提交 PR", "2026-12-12", requester);
+  assert.equal(created.guid, "guid-created");
+
+  const app = { vault };
+  const firstSync = await syncFeishuTasksToVault(app, settings, requester);
+  assert.equal(firstSync.added, 1);
+  assert.ok(files.get("vault/任务.md").includes("补齐单测 📅 2026-12-10 <!-- feishu:guid-new -->"));
+  const secondSync = await syncFeishuTasksToVault(app, settings, requester);
+  assert.equal(secondSync.added, 0, "Repeat sync must be idempotent");
+
+  const okrs = await listFeishuOkrs(settings, "me", requester);
+  assert.equal(okrs.length, 1);
+  assert.equal(okrs[0].keyResults[0].content, "消除 @ts-nocheck");
+
+  await pushGoalProgressToFeishu(
+    settings,
+    2026,
+    { yearDone: 1, yearTotal: 2, monthDone: 2, monthTotal: 4, weekDone: 3, weekTotal: 5, dayDone: 1, dayTotal: 3 },
+    [{ text: "补齐回归测试" }],
+    requester
+  );
+  assert.ok(webhookBody && webhookBody.card);
+  const cardText = JSON.stringify(webhookBody.card);
+  assert.ok(cardText.includes("目标进度同步 (2026)"));
+  assert.ok(cardText.includes("补齐回归测试"));
+});
+
+test("autoFormatService: formatNote is idempotent on same-day repeat run and updates without processFrontMatter", async () => {
+  const { formatNote } = require(path.join(rootDir, "src/services/autoFormatService.ts"));
+  const { vault } = makeMockVault({
+    "notes/format-test.md": "# 测试笔记\n\n中文English混合\n"
+  });
+  const file = vault.getAbstractFileByPath("notes/format-test.md");
+  const app = { vault };
+  const first = await formatNote(app, file, {});
+  assert.equal(first.changed, true);
+  const saved = await vault.read(file);
+  assert.ok(saved.includes("中文 English 混合"));
+  assert.ok(saved.includes("updated:"));
+
+  const second = await formatNote(app, file, {});
+  assert.equal(second.changed, false, "Same-day repeat formatNote on clean note must not report changes");
+});
+
+test("decisionService: validates URL scheme and surfaces HTTP error status", async () => {
+  const { ask } = require(path.join(rootDir, "src/services/decisionService.ts"));
+  await assert.rejects(
+    () => ask({ message: "hi" }, {}, { decisionEndpoint: "file:///etc/passwd" }),
+    /http:\/\/ 或 https:\/\//
+  );
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 503,
+    text: async () => "{}"
+  });
+  try {
+    await assert.rejects(
+      () => ask({ message: "hi" }, {}, { decisionEndpoint: "http://127.0.0.1:3425/v1/systemone" }),
+      /HTTP 503/
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("goalService: supports custom goalFolder and infers breakdown level by heading", async () => {
+  const { goalFilePath, loadGoalTree, inferBreakdownLevel } = require(path.join(rootDir, "src/services/goalService.ts"));
+  assert.equal(goalFilePath(2026, "/custom/goals/"), "custom/goals/2026.md");
+  const sampleGoal = [
+    "## 🎯 年度目标",
+    "- [ ] G1 掌握分布式系统",
+    "### 📆 月度拆解",
+    "#### 2026-12",
+    "- [ ] M1 完成 Raft 章节",
+    "##### 周任务",
+    "###### W49 (11-30 ~ 12-06)",
+    "- [ ] W1 阅读论文并复现",
+    "###### 📅 日任务",
+    "- [ ] 今日编码 1 小时"
+  ].join("\n");
+  assert.equal(inferBreakdownLevel(sampleGoal, "G1 掌握分布式系统"), "month");
+  assert.equal(inferBreakdownLevel(sampleGoal, "M1 完成 Raft 章节"), "week");
+  assert.equal(inferBreakdownLevel(sampleGoal, "W1 阅读论文并复现"), "day");
+
+  const { vault } = makeMockVault({ "custom/goals/2026.md": sampleGoal });
+  const tree = await loadGoalTree({ vault }, 2026, "custom/goals");
+  assert.ok(tree);
+  assert.equal(tree.yearGoals.length, 1);
+  assert.equal(tree.months[0].tasks.length, 1);
+});
+
+test("statsService: writingStats({ todayOnly: true }) avoids reading non-today notes", async () => {
+  const { writingStats } = require(path.join(rootDir, "src/services/statsService.ts"));
+  const readPaths = [];
+  const now = Date.now();
+  const yesterday = now - 3 * 86400 * 1000;
+  const { vault } = makeMockVault({
+    "notes/today.md": "今天写了二十个字 hello world",
+    "notes/old.md": "昨天旧笔记不会被读取"
+  });
+  vault.getMarkdownFiles().forEach((f) => {
+    f.stat.mtime = f.path === "notes/today.md" ? now : yesterday;
+  });
+  const origCachedRead = vault.cachedRead.bind(vault);
+  vault.cachedRead = async (f) => {
+    readPaths.push(f.path);
+    return origCachedRead(f);
+  };
+  const st = await writingStats({ vault }, { todayOnly: true });
+  assert.equal(st.todayNotes, 1);
+  assert.ok(st.todayWords > 0);
+  assert.deepEqual(readPaths, ["notes/today.md"]);
+});
+
+test("taskModal: scanAllTasks skips 4-存档/ and configured privacyFolder", async () => {
+  const { scanAllTasks } = require(path.join(rootDir, "src/modals/taskModal.ts"));
+  const { vault } = makeMockVault({
+    "notes/work.md": "- [ ] 公开任务",
+    "4-存档/old.md": "- [ ] 归档旧任务",
+    "vault/私密/diary.md": "- [ ] 私密任务"
+  });
+  const rows = await scanAllTasks({ vault }, { privacyFolder: "vault/私密" });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].text, "公开任务");
+});
+
+test("attachmentService: saveAttachment stores by SHA-256 and reuses duplicate blobs cleanly", async () => {
+  const { saveAttachment } = require(path.join(rootDir, "src/services/attachmentService.ts"));
+  const { vault } = makeMockVault({});
+  const app = { vault };
+  const payload = new TextEncoder().encode("identical-attachment-bytes");
+  const idx = { version: 1, entries: {} };
+  const first = await saveAttachment(app, payload, { name: "paper.pdf", date: new Date("2026-12-01"), index: idx });
+  assert.equal(first.reused, false);
+  const second = await saveAttachment(app, payload, { name: "paper-copy.pdf", date: new Date("2026-12-01"), index: idx });
+  assert.equal(second.reused, true);
+  assert.equal(second.path, first.path);
+});
+
+test("settings: FEATURE_META covers all DEFAULT_SETTINGS.features flags without hardcoded v3 title", () => {
+  const { DEFAULT_SETTINGS } = require(path.join(rootDir, "src/constants.ts"));
+  const { FEATURE_META } = require(path.join(rootDir, "src/settings.ts"));
+  const metaKeys = new Set(FEATURE_META.map((m) => m.key));
+  for (const key of Object.keys(DEFAULT_SETTINGS.features)) {
+    assert.ok(metaKeys.has(key), `FEATURE_META missing toggle metadata for feature '${key}'`);
+  }
+  const src = fs.readFileSync(path.join(rootDir, "src/settings.ts"), "utf8");
+  assert.equal(src.includes("Obsidian Workbench v3.30"), false);
 });

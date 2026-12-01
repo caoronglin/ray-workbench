@@ -49,8 +49,9 @@ export interface GoalTree {
   draft: string[]; // AI 草稿行
 }
 
-export function goalFilePath(year: number): string {
-  return normalizePath(`vault/目标/${year}.md`);
+export function goalFilePath(year: number, goalFolder = "vault/目标"): string {
+  const dir = String(goalFolder || "vault/目标").replace(/^\/+|\/+$/g, "") || "vault/目标";
+  return normalizePath(`${dir}/${year}.md`);
 }
 
 export function goalTemplate(year: number): string {
@@ -112,12 +113,12 @@ export function sunday(d: Date): Date {
 }
 
 /** 打开或创建某年目标文件。 */
-export async function ensureGoalFile(app: App, year: number): Promise<TFile> {
-  const path = goalFilePath(year);
+export async function ensureGoalFile(app: App, year: number, goalFolder = "vault/目标"): Promise<TFile> {
+  const path = goalFilePath(year, goalFolder);
   let f = app.vault.getAbstractFileByPath(path);
   if (f && (f as TFile).extension === "md") return f as TFile;
   const folder = path.slice(0, path.lastIndexOf("/"));
-  if (!app.vault.getAbstractFileByPath(normalizePath(folder))) {
+  if (folder && !app.vault.getAbstractFileByPath(normalizePath(folder))) {
     await app.vault.createFolder(normalizePath(folder));
   }
   const file = await app.vault.create(path, goalTemplate(year));
@@ -173,11 +174,29 @@ export function parseGoalContent(content: string): Omit<GoalTree, "file" | "year
   return { yearGoals, months, weeks, dayTasks, draft };
 }
 
-export async function loadGoalTree(app: App, year: number): Promise<GoalTree | null> {
-  const f = app.vault.getAbstractFileByPath(goalFilePath(year));
+export async function loadGoalTree(app: App, year: number, goalFolder = "vault/目标"): Promise<GoalTree | null> {
+  const f = app.vault.getAbstractFileByPath(goalFilePath(year, goalFolder));
   if (!f || (f as TFile).extension !== "md") return null;
   const content = await app.vault.read(f as TFile);
   return { file: f as TFile, year, ...parseGoalContent(content) };
+}
+
+/** 根据标题上下文自动推断目标拆解的目标层级（年度->月，月度->周，周->日） */
+export function inferBreakdownLevel(content: string, goalText: string): "month" | "week" | "day" {
+  const lines = String(content || "").split(/\r?\n/);
+  let level: "month" | "week" | "day" = "month";
+  for (const line of lines) {
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) {
+      const text = h[2];
+      if (/年度目标/.test(text)) level = "month";
+      else if (/月度拆解|^\d{4}-\d{2}$/.test(text.trim())) level = "week";
+      else if (/周任务|^W\d+/.test(text.trim())) level = "day";
+      continue;
+    }
+    if (goalText && line.includes(goalText)) return level;
+  }
+  return level;
 }
 
 export function goalProgress(tree: GoalTree): {

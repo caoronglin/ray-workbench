@@ -23,9 +23,15 @@ const require = createRequire(import.meta.url);
 
 function loadRagModule() {
   const tmpFile = path.join(os.tmpdir(), "owb-ablation-rag.cjs");
-  let src = fs.readFileSync(path.join(rootDir, "src/services/ragService.ts"), "utf8");
-  src = src.replace(/^export\s*\{([\s\S]*?)\};?\s*$/m, "module.exports = {$1};");
-  fs.writeFileSync(tmpFile, src, "utf8");
+  const raw = fs.readFileSync(path.join(rootDir, "src/services/ragService.ts"), "utf8");
+  let code = "";
+  try {
+    const esbuild = require(path.join(rootDir, "node_modules", "esbuild"));
+    code = esbuild.transformSync(raw, { loader: "ts", format: "cjs" }).code;
+  } catch {
+    code = raw.replace(/^export\s*\{([\s\S]*?)\};?\s*$/m, "module.exports = {$1};");
+  }
+  fs.writeFileSync(tmpFile, code, "utf8");
   delete require.cache[tmpFile];
   return require(tmpFile);
 }

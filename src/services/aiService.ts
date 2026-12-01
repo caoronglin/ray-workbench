@@ -1,31 +1,46 @@
-// @ts-nocheck -- 渐进迁移: 语法已迁 TS, 类型化排入后续批次
 "use strict";
+
+import { assertSafeHttpUrl } from "../utils";
 
 /**
  * AI 辅助服务（兼容 OpenAI / DeepSeek / Ollama 等所有 /chat/completions 接口）。
  * 在 Obsidian 中优先使用 requestUrl 绕过 CORS，测试环境自动回退到全局 fetch。
  */
 
-function getHttpClient() {
+export interface AiServiceConfig {
+  aiBaseUrl?: string;
+  aiModel?: string;
+  aiApiKey?: string;
+}
+
+export type AiHttpClient = (
+  url: string,
+  headers: Record<string, string>,
+  bodyObj: Record<string, unknown>
+) => Promise<any>;
+
+function getHttpClient(): AiHttpClient {
+  let reqUrlFn: ((req: Record<string, unknown>) => Promise<{ status: number; json?: any; text?: string }>) | null = null;
   try {
     const obs = require("obsidian");
-    if (obs && typeof obs.requestUrl === "function") {
-      return async (url, headers, bodyObj) => {
-        const res = await obs.requestUrl({
-          url,
-          method: "POST",
-          headers,
-          body: JSON.stringify(bodyObj),
-          throw: false
-        });
-        if (res.status < 200 || res.status >= 300) {
-          throw new Error(`HTTP ${res.status}: ${String(res.text || "").slice(0, 200)}`);
-        }
-        return res.json;
-      };
-    }
+    if (obs && typeof obs.requestUrl === "function") reqUrlFn = obs.requestUrl;
   } catch {
-    // 非 Obsidian 运行时（如 Node 单元测试）回退到 fetch
+    reqUrlFn = null;
+  }
+  if (reqUrlFn) {
+    return async (url, headers, bodyObj) => {
+      const res = await reqUrlFn!({
+        url,
+        method: "POST",
+        headers,
+        body: JSON.stringify(bodyObj),
+        throw: false
+      });
+      if (res.status < 200 || res.status >= 300) {
+        throw new Error(`HTTP ${res.status}: ${String(res.text || "").slice(0, 200)}`);
+      }
+      return res.json ?? JSON.parse(res.text || "{}");
+    };
   }
 
   return async (url, headers, bodyObj) => {
@@ -42,16 +57,20 @@ function getHttpClient() {
   };
 }
 
-async function chatCompletion(messages, config, customClient) {
+async function chatCompletion(
+  messages: Array<{ role: string; content: string }>,
+  config: AiServiceConfig,
+  customClient?: AiHttpClient
+): Promise<string> {
   const baseUrl = String(config.aiBaseUrl || "").replace(/\/+$/, "");
   const model = String(config.aiModel || "").trim();
   const apiKey = String(config.aiApiKey || "").trim();
   if (!baseUrl || !model) {
     throw new Error("请先在设置中填写 AI Base URL 与模型名称");
   }
-
-  const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
-  const headers = { "Content-Type": "application/json" };
+  const safeBase = assertSafeHttpUrl(baseUrl, "AI 接口 Base URL");
+  const endpoint = safeBase.endsWith("/chat/completions") ? safeBase : `${safeBase}/chat/completions`;
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
   const client = customClient || getHttpClient();
@@ -73,7 +92,11 @@ async function chatCompletion(messages, config, customClient) {
   return String(content).trim();
 }
 
-async function generateCommitMessage(diffText, config, customClient) {
+async function generateCommitMessage(
+  diffText: string,
+  config: AiServiceConfig,
+  customClient?: AiHttpClient
+): Promise<string> {
   if (!diffText || !diffText.trim()) {
     throw new Error("当前没有可供分析的 Git 变更内容");
   }
@@ -95,7 +118,13 @@ async function generateCommitMessage(diffText, config, customClient) {
   return raw.split(/\r?\n/)[0].replace(/^[`"']+|[`"']+$/g, "").trim();
 }
 
-async function generateQuizMarkdownFromNote(noteTitle, noteContent, count, config, customClient) {
+async function generateQuizMarkdownFromNote(
+  noteTitle: string,
+  noteContent: string,
+  count: number,
+  config: AiServiceConfig,
+  customClient?: AiHttpClient
+): Promise<string> {
   const n = Math.max(1, Math.min(20, Number(count) || 5));
   const prompt = [
     `请根据下面这篇笔记《${noteTitle}》生成 ${n} 道高质量自测题（包含单选、多选与判断题）。`,

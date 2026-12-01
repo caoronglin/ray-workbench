@@ -1,12 +1,13 @@
-// @ts-nocheck
 "use strict";
 
-import { Modal, Notice, Setting, type App } from "obsidian";
+import { Modal, Notice, type App } from "obsidian";
 import type { GitService } from "../services/gitService";
 
 // ── BranchModal ──
 class BranchModal extends Modal {
-  constructor(app, onCreate) {
+  onCreate: (name: string) => Promise<void> | void;
+
+  constructor(app: App, onCreate: (name: string) => Promise<void> | void) {
     super(app);
     this.onCreate = onCreate;
   }
@@ -38,7 +39,7 @@ class BranchModal extends Modal {
         await this.onCreate(name);
         this.close();
       } catch (err) {
-        new Notice(err.message);
+        new Notice((err as Error)?.message || String(err));
         okBtn.disabled = false;
       }
     };
@@ -64,7 +65,10 @@ export {
  * Git Diff 语法高亮查看弹窗（按行安全渲染，零 innerHTML）。
  */
 class DiffModal extends Modal {
-  constructor(app, title, diffText) {
+  diffTitle: string;
+  diffText: string;
+
+  constructor(app: App, title: string, diffText: string) {
     super(app);
     this.diffTitle = title;
     this.diffText = diffText || "";
@@ -101,7 +105,11 @@ export {
  * Git 远程仓库配置向导弹窗（查看/添加/修改/删除远程 URL + 绑定上游推送）。
  */
 class RemoteModal extends Modal {
-  constructor(app, gitService, currentBranch, onUpdated) {
+  gitService: GitService;
+  currentBranch: string;
+  onUpdated?: () => Promise<void> | void;
+
+  constructor(app: App, gitService: GitService, currentBranch: string, onUpdated?: () => Promise<void> | void) {
     super(app);
     this.gitService = gitService;
     this.currentBranch = currentBranch || "main";
@@ -131,7 +139,7 @@ class RemoteModal extends Modal {
             new Notice(`已推送并绑定上游 ${r.name}/${this.currentBranch}`);
             if (this.onUpdated) await this.onUpdated();
           } catch (err) {
-            new Notice(err.message, 6000);
+            new Notice((err as Error)?.message || String(err), 6000);
           } finally {
             pushBtn.disabled = false;
           }
@@ -144,7 +152,7 @@ class RemoteModal extends Modal {
             if (this.onUpdated) await this.onUpdated();
             await this.onOpen();
           } catch (err) {
-            new Notice(err.message);
+            new Notice((err as Error)?.message || String(err));
           }
         });
       }
@@ -183,7 +191,7 @@ class RemoteModal extends Modal {
         if (this.onUpdated) await this.onUpdated();
         await this.onOpen();
       } catch (err) {
-        new Notice(err.message);
+        new Notice((err as Error)?.message || String(err));
       } finally {
         saveBtn.disabled = false;
       }

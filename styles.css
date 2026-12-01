@@ -2226,7 +2226,7 @@
   min-height: 44px;
   padding: 8px 14px;
 }
-.is-mobile .owb-workbench,
+.is-mobile .owb-workbench-view,
 .is-mobile .owb-subview {
   padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
 }

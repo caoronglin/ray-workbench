@@ -115,26 +115,42 @@ export function countWords(text: string): number {
   return cjk + words;
 }
 
-/** 写作统计：今日更新字数与全库活跃笔记总字数（异步缓存读取，排除归档与隐私区） */
+let _writingStatsCache: { fp: string; at: number; res: { todayWords: number; todayNotes: number; totalWords: number } } | null = null;
+
+/** 写作统计：今日更新字数与全库活跃笔记总字数（todayOnly 时仅读今日修改文件，避免全库 I/O） */
 async function writingStats(
   app: any,
-  opts?: { privacyFolder?: string }
+  opts?: { privacyFolder?: string; todayOnly?: boolean }
 ): Promise<{ todayWords: number; todayNotes: number; totalWords: number }> {
   const todayMs = startOfTodayMs();
   const cfgDir = (app && app.vault && app.vault.configDir) || ".obsidian";
   const privacy = String((opts && opts.privacyFolder) || "").replace(/^\/+|\/+$/g, "");
+  const todayOnly = Boolean(opts && opts.todayOnly);
   const files = app.vault.getMarkdownFiles ? app.vault.getMarkdownFiles() : [];
 
-  let todayWords = 0;
-  let todayNotes = 0;
-  let totalWords = 0;
-
+  let todayMaxMtime = 0;
+  let todayFileCount = 0;
   const targets = files.filter((f: any) => {
     if (f.path.startsWith("4-存档/") || f.path.startsWith(cfgDir + "/")) return false;
     if (privacy && (f.path === privacy || f.path.startsWith(privacy + "/"))) return false;
     const mtime = f.stat ? f.stat.mtime || 0 : 0;
-    return mtime >= todayMs || files.length <= 600;
+    if (mtime >= todayMs) {
+      todayFileCount += 1;
+      if (mtime > todayMaxMtime) todayMaxMtime = mtime;
+      return true;
+    }
+    return !todayOnly && files.length <= 600;
   });
+
+  const fp = `${todayOnly ? "1" : "0"}:${files.length}:${todayFileCount}:${todayMaxMtime}:${privacy}`;
+  const now = Date.now();
+  if (_writingStatsCache && _writingStatsCache.fp === fp && now - _writingStatsCache.at < 5000) {
+    return _writingStatsCache.res;
+  }
+
+  let todayWords = 0;
+  let todayNotes = 0;
+  let totalWords = 0;
 
   await mapWithConcurrency(targets, 8, async (f: any) => {
     try {
@@ -150,7 +166,9 @@ async function writingStats(
       /* ignore */
     }
   });
-  return { todayWords, todayNotes, totalWords };
+  const res = { todayWords, todayNotes, totalWords };
+  _writingStatsCache = { fp, at: now, res };
+  return res;
 }
 
 export {
