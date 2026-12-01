@@ -1314,6 +1314,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
     // ── 十五、图片工具 ──
     if (this.plugin.isFeatureEnabled("imageTools")) {
       new Setting(containerEl).setName("图片工具").setHeading();
+      this.plugin.ensurePluginDirBound?.();
       const info = require("./services/imageService").engineInfo();
       new Setting(containerEl)
         .setName("转换引擎")
