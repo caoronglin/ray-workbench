@@ -1,4 +1,6 @@
-# Obsidian Workbench (`v4.5.0`)
+# Obsidian Workbench (`v4.8.0`)
+
+> 主仓库（源码 / Issue / Release）：<https://github.com/caoronglin/ray-workbench>
 
 一体化、模块化、严格按需懒加载的个人知识工作台 Obsidian 插件（**TypeScript + Go Hybrid 双引擎**）。覆盖工作台仪表盘、Git 同步面板、Hybrid RAG / Omnisearch 倒排检索与溯源问答、原生 Dataview DQL 查询引擎、Templater 动态模板、Obsidian Linter 排版规范、SM-2 闪卡/题库、Quarto PDF/书本导出、Typst & LaTeX 学术排版、ZotFlow 文献同步、安全代码块执行与 HTML 预览、飞书全栈协同（文档 / 多维表格 / Task v2 / OKR）、SHA-256 附件去重与图片压缩转码。
 
