@@ -1,10 +1,8 @@
 "use strict";
 
-import { ItemView, MarkdownRenderer, Notice, SearchComponent, type TFile } from "obsidian";
-import { VIEW_TYPE_RAG } from "../constants";
-import { renderSubNav } from "./subNav";
+import { Modal, MarkdownRenderer, Notice, SearchComponent, type TFile } from "obsidian";
 
-export class RagView extends ItemView {
+export class RagModal extends Modal {
   plugin: any;
   query: string;
   busy: boolean;
@@ -12,8 +10,8 @@ export class RagView extends ItemView {
   error: string;
   qaAnswer: string;
 
-  constructor(leaf: import("obsidian").WorkspaceLeaf, plugin: any) {
-    super(leaf);
+  constructor(app: import("obsidian").App, plugin: any) {
+    super(app);
     this.plugin = plugin;
     this.query = "";
     this.busy = false;
@@ -22,19 +20,9 @@ export class RagView extends ItemView {
     this.qaAnswer = "";
   }
 
-  getViewType(): string {
-    return VIEW_TYPE_RAG;
-  }
-
-  getDisplayText(): string {
-    return "语义检索";
-  }
-
-  getIcon(): string {
-    return "search";
-  }
 
   async onOpen(): Promise<void> {
+    this.modalEl.addClass("owb-submodal");
     await this.render();
   }
 
@@ -46,7 +34,6 @@ export class RagView extends ItemView {
     const root = this.contentEl;
     root.empty();
     root.addClass("owb-subview");
-    renderSubNav(root, this.plugin, "rag");
 
     if (!this.plugin.isFeatureEnabled("ragSearch")) {
       root.createDiv({ cls: "owb-empty", text: "AI RAG 语义检索模块已在设置中关闭。" });
@@ -56,9 +43,7 @@ export class RagView extends ItemView {
     const card = root.createDiv({ cls: "owb-card" });
     const head = card.createDiv({ cls: "owb-card-title-row" });
     head.createDiv({ cls: "owb-card-title", text: "全库语义检索与知识图谱" });
-    head.createEl("button", { cls: "owb-mini-btn", text: "返回主工作台" }).addEventListener("click", () =>
-      this.plugin.activateWorkbenchView()
-    );
+    head.createEl("button", { cls: "owb-mini-btn", text: "关闭" }).addEventListener("click", () => this.close());
 
     const stat = this.plugin.rag?.indexStat?.() || { built: false, chunks: 0 };
     card.createDiv({
@@ -134,7 +119,7 @@ export class RagView extends ItemView {
       ansCard.createDiv({ cls: "owb-card-title", text: "✨ 知识库溯源回答" });
       const ansBody = ansCard.createDiv({ cls: "owb-rag-snippet markdown-rendered" });
       if (MarkdownRenderer && typeof MarkdownRenderer.render === "function") {
-        await MarkdownRenderer.render(this.app, this.qaAnswer, ansBody, "", this);
+        await MarkdownRenderer.render(this.app, this.qaAnswer, ansBody, "", this.plugin as any);
       } else {
         ansBody.setText(this.qaAnswer);
       }

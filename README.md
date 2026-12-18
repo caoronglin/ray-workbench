@@ -87,9 +87,9 @@ LIMIT 20
 | `workbench`（默认） | 打开知识工作台视图 | `quiz` | 打开 SM-2 自测视图 |
 | `capture` | 打开快速闪念弹窗 | `git` | 打开 Git 管理面板 |
 | `daily` | 打开/创建今日日记 | `tasks` | 打开全库任务中心 |
-| `feishu` | 打开飞书协同子页面 | `goals` | 打开年度目标笔记 |
-| `academic` | 打开学术排版子页面 | `zotero` | 打开 Zotero 文献检索 |
-| `rag` | 打开语义检索子页面 | `pomodoro` | 进入全屏沉浸番茄钟 |
+| `feishu` | 打开飞书协同弹窗 | `goals` | 打开年度目标笔记 |
+| `academic` | 打开学术排版弹窗 | `zotero` | 打开 Zotero 文献检索 |
+| `rag` | 打开语义检索弹窗 | `pomodoro` | 进入全屏沉浸番茄钟 |
 
 ---
 
@@ -121,6 +121,26 @@ pnpm test:ablation                  # 8 项性能与准确度消融实验
 # 5. 生产压缩打包并同步至 dist/obsidian-workbench/
 pnpm dist
 ```
+
+### 浏览器预览（真实视图渲染 → 截图）
+
+想改 UI 但不想每次开 Obsidian 看效果时用这个：把 `obsidian` alias 到一个浏览器 shim，
+直接在 Chromium/Playwright 里跑 **真实的 `WorkbenchView.render()`**（不是手写 HTML 假图）。
+
+```bash
+# 1) 构建预览产物（默认输出 /tmp/owb-preview）
+node scripts/preview-workbench.mjs --out /tmp/owb-preview
+
+# 2) 用 Playwright（python）打开截图；--light 可切亮色
+python scripts/preview-shot.py /tmp/owb-preview /tmp/owb.png [--light]
+```
+
+- `tests/browser/obsidian-shim.mjs`：浏览器端 Obsidian API 最小 shim（ItemView / setIcon / Notice / DOM 助手）
+- `tests/browser/preview-entry.ts`：预览入口，暴露真实 WorkbenchView
+- 图标走 `lucide-static`（自动从 src 字符串里收集用到的图标名；缺失时退化为圆圈占位）
+- 壁纸：把 `/api/daily` 抓到 `--out` 目录命名为 `wallpaper.webp` 即可离线显示
+- 依赖：`playwright` python 包 + 系统 Chrome（`channel="chrome"`，无需下载浏览器）
+- 脚本会打印 console errors 与结构度量（cards/icons/emptySlots），改 UI 后用它当冒烟门禁
 
 ---
 

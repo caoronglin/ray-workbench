@@ -1,6 +1,6 @@
 {
   "name": "obsidian-workbench",
-  "version": "4.5.0",
+  "version": "4.8.0",
   "packageManager": "pnpm@9.15.0",
   "description": "All-in-one Obsidian Workbench plugin: Git Panel, Dashboard, SM-2 Quiz, Pomodoro, Quick Capture, Quarto PDF/Book Export, Typst & LaTeX/TexLab Academic Typesetting, Execute-Code Runner, SiliconFlow RAG Search & AI Assist",
   "main": "main.js",

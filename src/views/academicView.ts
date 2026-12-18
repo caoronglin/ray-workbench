@@ -1,8 +1,6 @@
 "use strict";
 
-import { ItemView, Notice } from "obsidian";
-import { VIEW_TYPE_ACADEMIC } from "../constants";
-import { renderSubNav } from "./subNav";
+import { Modal, Notice } from "obsidian";
 import {
   FORMULA_SNIPPETS,
   checkBibReferences,
@@ -12,29 +10,19 @@ import {
   validateFormulasAndEnvs
 } from "../services/academicService";
 
-export class AcademicView extends ItemView {
+export class AcademicModal extends Modal {
   plugin: any;
   converterInput: string;
 
-  constructor(leaf: import("obsidian").WorkspaceLeaf, plugin: any) {
-    super(leaf);
+  constructor(app: import("obsidian").App, plugin: any) {
+    super(app);
     this.plugin = plugin;
     this.converterInput = "\\frac{1}{N} \\sum_{i=1}^{N} (y_i - \\hat{y}_i)^2";
   }
 
-  getViewType(): string {
-    return VIEW_TYPE_ACADEMIC;
-  }
-
-  getDisplayText(): string {
-    return "学术出版";
-  }
-
-  getIcon(): string {
-    return "sigma";
-  }
 
   async onOpen(): Promise<void> {
+    this.modalEl.addClass("owb-submodal");
     await this.render();
   }
 
@@ -47,7 +35,6 @@ export class AcademicView extends ItemView {
     const prevScroll = root.scrollTop;
     root.empty();
     root.addClass("owb-subview");
-    renderSubNav(root, this.plugin, "academic");
 
     if (!this.plugin.isFeatureEnabled("academicTypeset")) {
       root.createDiv({ cls: "owb-empty", text: "学术论文与公式排版模块已在设置中关闭。" });
@@ -68,13 +55,17 @@ export class AcademicView extends ItemView {
     navActs.createEl("button", { cls: "owb-mini-btn", text: "打包目录书本" }).addEventListener("click", () =>
       this.plugin.openQuartoExportModal("book")
     );
-    navActs.createEl("button", { cls: "owb-mini-btn", text: "返回主工作台" }).addEventListener("click", () =>
-      this.plugin.activateWorkbenchView()
-    );
-    head.createDiv({
-      cls: "owb-muted",
-      text: `Typst: ${tc.typst ? "✅" : "⚪"} · XeLaTeX: ${tc.xelatex ? "✅" : "⚪"} · pdfLaTeX: ${tc.pdflatex ? "✅" : "⚪"} · TexLab: ${tc.texlab ? "✅" : "⚪"}`
-    });
+    navActs.createEl("button", { cls: "owb-mini-btn", text: "关闭" }).addEventListener("click", () => this.close());
+    const toolRow = head.createDiv({ cls: "owb-muted owb-meta-row owb-tool-row" });
+    const tools: Array<[string, boolean]> = [
+      ["Typst", Boolean(tc.typst)], ["XeLaTeX", Boolean(tc.xelatex)],
+      ["pdfLaTeX", Boolean(tc.pdflatex)], ["TexLab", Boolean(tc.texlab)]
+    ];
+    for (const [name, ok] of tools) {
+      const chip = toolRow.createSpan({ cls: "owb-tool-status " + (ok ? "is-on" : "is-off") });
+      chip.createSpan({ text: name });
+      chip.createSpan({ cls: "owb-tool-state", text: ok ? "就绪" : "未装" });
+    }
 
     // 1. 当前笔记联动校验（公式闭合 + BibTeX 引用）
     const activeFile = this.app.workspace.getActiveFile() || this.plugin._lastActiveFile;
@@ -86,7 +77,8 @@ export class AcademicView extends ItemView {
       const content = await this.app.vault.cachedRead(activeFile);
       const issues = validateFormulasAndEnvs(content);
       valCard.createEl("p", {
-        text: `笔记：${activeFile.path} · 公式校验：${issues.length ? `⚠️ ${issues.length} 处未闭合` : "✅ 全部闭合"}`
+        cls: issues.length ? "owb-val-warn" : "owb-val-ok",
+        text: `笔记：${activeFile.path}。公式校验：${issues.length ? `${issues.length} 处未闭合` : "全部闭合"}`
       });
       if (issues.length) {
         const ul = valCard.createEl("ul", { cls: "owb-list" });

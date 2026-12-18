@@ -2,7 +2,7 @@
 
 import { fmtSize } from "../utils";
 
-import { Modal, Notice, type App } from "obsidian";
+import { Modal, setIcon, Notice, type App } from "obsidian";
 import { auditVault, archiveOrphans } from "../services/attachmentService";
 import { AttachmentPreviewModal } from "./attachmentPreviewModal";
 
@@ -49,7 +49,9 @@ class AttachmentModal extends Modal {
     contentEl.empty();
     contentEl.addClass("owb-att-modal");
 
-    contentEl.createEl("h2", { text: "📎 附件管理器" });
+    const headingEl = contentEl.createEl("h2", { cls: "owb-inline-icon" });
+    setIcon(headingEl, "paperclip");
+    headingEl.createSpan({ text: "附件管理器" });
 
     const r = this.report;
     const head = contentEl.createDiv({ cls: "owb-att-head" });

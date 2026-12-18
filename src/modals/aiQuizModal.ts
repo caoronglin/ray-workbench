@@ -1,6 +1,6 @@
 "use strict";
 
-import { Modal, Notice, normalizePath, type App, type TFile } from "obsidian";
+import { Modal, setIcon, Notice, normalizePath, type App, type TFile } from "obsidian";
 import { generateQuizMarkdownFromNote } from "../services/aiService";
 import { VaultPathSuggest } from "../services/editorExtensions";
 
@@ -19,7 +19,9 @@ class AIQuizModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("owb-modal");
-    contentEl.createEl("h3", { text: "✨ AI 从笔记自动出题" });
+    const headingEl = contentEl.createEl("h3", { cls: "owb-inline-icon" });
+    setIcon(headingEl, "sparkles");
+    headingEl.createSpan({ text: "AI 从笔记自动出题" });
 
     const activeFile = this.app.workspace.getActiveFile();
     if (!activeFile) {

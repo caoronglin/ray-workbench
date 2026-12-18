@@ -1677,3 +1677,106 @@ test("settings: FEATURE_META covers all DEFAULT_SETTINGS.features flags without 
   const src = fs.readFileSync(path.join(rootDir, "src/settings.ts"), "utf8");
   assert.equal(src.includes("Obsidian Workbench v3.30"), false);
 });
+
+test("v4.7 feature wiring: 命令/视图/处理器/URI 的 feature 引用全部合法且有守卫", () => {
+  const { DEFAULT_SETTINGS } = require(path.join(rootDir, "src/constants.ts"));
+  const flags = new Set(Object.keys(DEFAULT_SETTINGS.features));
+  const read = (rel) => fs.readFileSync(path.join(rootDir, rel), "utf8");
+
+  // 1) commands.ts 里每条 feature: "x" 都必须存在于 DEFAULT_SETTINGS.features
+  const commandsSrc = read("src/core/commands.ts");
+  const cmdFeatures = [...commandsSrc.matchAll(/feature:\s*"([a-zA-Z]+)"/g)].map((m) => m[1]);
+  assert.ok(cmdFeatures.length > 30, "commands.ts 里应有大量带 feature 的命令");
+  for (const f of cmdFeatures) assert.ok(flags.has(f), `命令引用了不存在的 feature: ${f}`);
+
+  // 2) 全部 isFeatureEnabled("x") 的 x 必须是合法 flag（防拼写漂移静默失效）
+  const files = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith(".ts")) files.push(p);
+    }
+  };
+  walk(path.join(rootDir, "src"));
+  for (const fp of files) {
+    const t = fs.readFileSync(fp, "utf8");
+    for (const m of t.matchAll(/isFeatureEnabled\("([a-zA-Z]+)"\)/g)) {
+      assert.ok(flags.has(m[1]), `${path.relative(rootDir, fp)} 调用了不存在的 feature: ${m[1]}`);
+    }
+    for (const m of t.matchAll(/_guardCommand\("([a-zA-Z]+)"/g)) {
+      assert.ok(flags.has(m[1]), `${path.relative(rootDir, fp)} _guardCommand 引用了不存在的 feature: ${m[1]}`);
+    }
+  }
+
+  // 3) 每个视图 render 都要有对应的 feature 守卫（关闭开关后不是空白旧画面）
+  const guards = {
+    "src/views/workbenchView.ts": "workbench",
+    "src/views/quizView.ts": "quizEngine",
+    "src/views/ragView.ts": "ragSearch",
+    "src/views/academicView.ts": "academicTypeset",
+    "src/views/feishuView.ts": "feishuSync",
+    "src/views/gitView.ts": "gitPanel",
+  };
+  for (const [file, flag] of Object.entries(guards)) {
+    const t = read(file);
+    assert.ok(
+      t.includes(`isFeatureEnabled("${flag}")`),
+      `${file} 缺少 feature 守卫: ${flag}`
+    );
+  }
+
+  // 4) URI 路由：每个 route 都在 routeFeatures 里有映射（除 fallback），且 feature 名合法
+  const proc = read("src/core/processors.ts");
+  const rfBlock = proc.match(/const routeFeatures: Record<string, string> = \{([\s\S]*?)\};/);
+  assert.ok(rfBlock, "processors.ts 缺少 routeFeatures 守卫映射");
+  const rfKeys = new Set([...rfBlock[1].matchAll(/:\s*"([a-zA-Z]+)"/g)].map((m) => m[1]));
+  for (const f of rfKeys) assert.ok(flags.has(f), `routeFeatures 引用了不存在的 feature: ${f}`);
+  const routesBlock = proc.match(/const routes: Record<string, \(\) => unknown> = \{([\s\S]*?)\n    \};/);
+  assert.ok(routesBlock, "未找到 routes 定义");
+  const routeKeys = [...routesBlock[1].matchAll(/^\s{6}([a-z]+):/gm)].map((m) => m[1]);
+  assert.ok(routeKeys.length >= 10);
+  const missing = routeKeys.filter((k) => !rfBlock[1].includes(`${k}:`));
+  assert.deepEqual(missing, [], `URI 路由缺少 feature 守卫: ${missing.join(",")}`);
+
+  // 5) preview-html 处理器也要受 codeRunner 开关约束
+  assert.match(proc, /registerMarkdownCodeBlockProcessor\("preview-html",[\s\S]{0,120}isFeatureEnabled\("codeRunner"\)/);
+
+  // 6) applyFeatureState 要刷新子功能弹窗（v4.8 子页面改弹窗后走 refreshLinkedSubViews）
+  const mainSrc = read("src/main.ts");
+  const afs = mainSrc.slice(mainSrc.indexOf("async applyFeatureState"));
+  assert.ok(afs.includes("refreshLinkedSubViews"), "applyFeatureState 应刷新子功能弹窗");
+
+  // 7) v4.8：学术出版 / 飞书协同 / 语义检索 / 题库闪卡 从 ItemView 子页面改 Modal 弹窗
+  for (const [file, cls] of [
+    ["src/views/quizView.ts", "QuizModal"],
+    ["src/views/ragView.ts", "RagModal"],
+    ["src/views/academicView.ts", "AcademicModal"],
+    ["src/views/feishuView.ts", "FeishuModal"],
+  ]) {
+    const t = read(file);
+    assert.ok(t.includes(`class ${cls} extends Modal`), `${file} 应导出 ${cls} extends Modal`);
+    assert.ok(!t.includes("extends ItemView"), `${file} 不该再有 ItemView 子页面`);
+    assert.ok(!t.includes("renderSubNav"), `${file} 不该再渲染 subNav`);
+  }
+  // 老工作区的旧视图类型有兼容占位（打开时自动弹新弹窗），不会「找不到视图」
+  assert.ok(mainSrc.includes("legacyRedirect") && mainSrc.includes("LegacyRedirectView"), "旧视图类型应有兼容占位");
+  // 入口统一走弹窗：activateXxxView 用 _openSubModal
+  assert.ok(mainSrc.includes("_openSubModal") && mainSrc.includes("new QuizModal") && mainSrc.includes("new FeishuModal"), "activate* 应打开 Modal");
+});
+
+test("v4.7 CommandPalette covers every feature (except internal decision / gitAdvanced)", () => {
+  const { DEFAULT_SETTINGS } = require(path.join(rootDir, "src/constants.ts"));
+  const flags = Object.keys(DEFAULT_SETTINGS.features);
+  const qm = fs.readFileSync(path.join(rootDir, "src/modals/quickModals.ts"), "utf8");
+  const featured = new Set([...qm.matchAll(/add\("([a-zA-Z]+)",/g)].map((m) => m[1]));
+  const internal = new Set(["decision", "gitAdvanced"]); // 无独立入口/从属 gitPanel
+  const missing = flags.filter((f) => !internal.has(f) && !featured.has(f));
+  assert.deepEqual(missing, [], `CommandPalette 漏掉了这些 feature 的入口: ${missing.join(", ")}`);
+  // 每个条目调用的 plugin 方法要么存在，要么是已知的 (async) 方法名
+  const mainSrc = fs.readFileSync(path.join(rootDir, "src/main.ts"), "utf8");
+  const calls = [...qm.matchAll(/=> p\.([a-zA-Z]+)\(/g)].map((m) => m[1]);
+  const declared = new Set([...mainSrc.matchAll(/^\s{2}(?:async\s+)?([a-zA-Z]+)\(/gm)].map((m) => m[1]));
+  const unknown = [...new Set(calls)].filter((c) => !declared.has(c) && c !== "isFeatureEnabled");
+  assert.deepEqual(unknown, [], `palette 调用了 main.ts 不存在的方法: ${unknown.join(", ")}`);
+});

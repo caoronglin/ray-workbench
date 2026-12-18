@@ -791,6 +791,21 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* 亮色主题：把整套 --owb-* 变量换掉。
+   此前只在 .theme-light .owb-glass .owb-card 上写了 color:#1a2233，
+   但卡片内部大量元素显式 color: var(--owb-text)（仍是 #f2f4f8 白），
+   于是浅色玻璃上白字 → 几乎看不见（Playwright 亮色截图实测）。 */
+.theme-light .owb-workbench-view,
+.theme-light .owb-subview {
+  --owb-glass-bg: rgba(255, 255, 255, 0.82);
+  --owb-glass-bg-strong: rgba(255, 255, 255, 0.92);
+  --owb-glass-border: rgba(0, 0, 0, 0.09);
+  --owb-glass-highlight: rgba(255, 255, 255, 0.7);
+  --owb-text: #1a2233;
+  --owb-text-dim: rgba(26, 34, 51, 0.62);
+  --owb-heat-0: rgba(0, 0, 0, 0.07);
+}
+
 /* ---- 壁纸：渐变压光 + 暗角，图能看见但字压得住 ---- */
 .owb-wallpaper-on {
   background-image:
@@ -819,16 +834,28 @@
 
 /* ---- 卡片 ---- */
 .owb-glass .owb-card,
-.owb-glass .owb-hero,
 .owb-glass .owb-pomo-bar,
 .owb-glass .owb-glass-panel {
   background: var(--owb-glass-bg) !important;
   border: 1px solid var(--owb-glass-border) !important;
-  border-radius: var(--owb-radius) !important;
+  border-radius: 10px !important;
+  /* 普通卡片：退后一层，只有内高光 + 极轻投影，不跟 hero 抢分量 */
+  box-shadow:
+    inset 0 1px 0 var(--owb-glass-highlight),
+    0 6px 18px -14px rgba(0, 0, 0, 0.5) !important;
+  backdrop-filter: blur(var(--owb-glass-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--owb-glass-blur)) saturate(150%);
+  color: var(--owb-text);
+}
+
+.owb-glass .owb-hero {
+  background: var(--owb-glass-bg) !important;
+  border: 1px solid var(--owb-glass-border) !important;
+  border-radius: 18px !important;
   box-shadow:
     inset 0 1px 0 var(--owb-glass-highlight),
     0 1px 2px rgba(0, 0, 0, 0.28),
-    0 10px 30px -12px rgba(0, 0, 0, 0.55) !important;
+    0 18px 48px -20px rgba(0, 0, 0, 0.66) !important;
   backdrop-filter: blur(var(--owb-glass-blur)) saturate(150%);
   -webkit-backdrop-filter: blur(var(--owb-glass-blur)) saturate(150%);
   color: var(--owb-text);
@@ -866,12 +893,20 @@
 .owb-hero-top { margin-bottom: 16px; }
 
 .owb-eyebrow {
-  font-size: 0.72em;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 0.74em;
+  letter-spacing: 0; /* frontend-design: 去 tracked ALL-CAPS eyebrow 模板痕迹 */
+  text-transform: none;
   color: var(--owb-text-dim);
   margin-bottom: 8px;
 }
+
+.owb-eyebrow-date { font-variant-numeric: tabular-nums; }
+
+/* 元信息串：用布局间距分隔，而不是把「·」写进文案 */
+.owb-meta-row { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
 
 .owb-greeting {
   margin: 0;
@@ -885,7 +920,7 @@
 /* ---- 统计条：分隔线取代方框 ---- */
 .owb-stat-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: 0;
   margin: 18px 0 16px;
   border-top: 1px solid var(--owb-glass-border);
@@ -1219,7 +1254,8 @@
   margin: 8px 0;
 }
 
-.owb-rag-inline input {
+.owb-rag-inline input,
+.owb-inline-task-add input {
   flex: 1;
   min-width: 0;
   font-size: 0.82em;
@@ -1228,6 +1264,13 @@
   border: 1px solid var(--owb-glass-border);
   background: rgba(255, 255, 255, 0.05);
   color: var(--owb-text);
+}
+
+/* 亮色主题下输入框底色改浅，不然白字在浅底上看不清 */
+.theme-light .owb-rag-inline input,
+.theme-light .owb-inline-task-add input {
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--text-normal);
 }
 
 .owb-rag-hit {
@@ -2243,4 +2286,82 @@
   .owb-preview-vp {
     margin-left: 0;
   }
+}
+
+
+/* ---- v4.6 frontend-design 迭代 ---- */
+.owb-inline-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.owb-inline-icon svg { width: 15px; height: 15px; opacity: 0.8; }
+.owb-subnav .owb-btn-icon svg { width: 14px; height: 14px; }
+
+/* 任务截止日期 chip（替代正文里裸露的 📅 日期） */
+.owb-task-due {
+  flex: none;
+  font-size: 0.68em;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--owb-glass-border);
+  color: var(--owb-text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+.owb-task-due.is-today {
+  color: #fff;
+  background: var(--owb-accent);
+  border-color: var(--owb-accent);
+}
+.owb-task-due.is-overdue {
+  color: #ff7875;
+  border-color: rgba(255, 77, 79, 0.55);
+}
+
+/* 工具/连接状态 chip（替代 ✅/⚪ 表情状态符） */
+.owb-tool-row { gap: 14px; }
+.owb-tool-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.owb-tool-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.9;
+}
+.owb-tool-status.is-on { color: #2ecc71; }
+.owb-tool-status.is-off { color: var(--owb-text-dim); }
+.owb-tool-status .owb-tool-state { opacity: 0.72; font-size: 0.92em; }
+.theme-light .owb-tool-status.is-on { color: #16a34a; }
+.owb-val-ok { color: #2ecc71; }
+.owb-val-warn { color: #faad14; }
+.theme-light .owb-val-ok { color: #16a34a; }
+.theme-light .owb-val-warn { color: #b45309; }
+
+/* ===================================================================
+   v4.8 子功能弹窗（学术出版 / 飞书协同 / 语义检索 / 题库闪卡）
+   从独立子页面（ItemView）改成 Modal：给弹窗定尺寸 + 内部滚动
+   =================================================================== */
+.modal.owb-submodal {
+  width: min(1120px, 95vw);
+  max-width: min(1120px, 95vw);
+  height: 86vh;
+  max-height: 86vh;
+  padding: 0 !important;
+}
+.modal.owb-submodal .modal-content {
+  height: 100%;
+  max-height: none;
+  overflow-y: auto;
+  padding: 0;
+}
+.modal.owb-submodal .modal-close-button {
+  z-index: 5;
 }

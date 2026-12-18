@@ -1,6 +1,6 @@
 "use strict";
 
-import { Modal, Notice, type App } from "obsidian";
+import { Modal, setIcon, Notice, type App } from "obsidian";
 import type { GitService } from "../services/gitService";
 
 // ── BranchModal ──
@@ -120,7 +120,9 @@ class RemoteModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("owb-modal");
-    contentEl.createEl("h3", { text: "🌐 Git 远程仓库配置" });
+    const headingEl = contentEl.createEl("h3", { cls: "owb-inline-icon" });
+    setIcon(headingEl, "globe");
+    headingEl.createSpan({ text: "Git 远程仓库配置" });
 
     const remotes = await this.gitService.listRemotes();
     const listWrap = contentEl.createDiv({ cls: "owb-remote-list" });

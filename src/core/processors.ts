@@ -45,6 +45,7 @@ export function registerProcessorsAndMenus(plugin: any, lazyRequire: LazyRequire
   }
 
   plugin.registerMarkdownCodeBlockProcessor("preview-html", (source: string, el: HTMLElement) => {
+    if (!plugin.isFeatureEnabled("codeRunner")) return;
     const { renderHtmlPreview } = lazyRequire(() => require("../services/codeRunner"), "codeRunner");
     renderHtmlPreview(source, el);
   });
@@ -173,6 +174,18 @@ export function registerProcessorsAndMenus(plugin: any, lazyRequire: LazyRequire
       goals: () => plugin.openYearGoals(),
       zotero: () => plugin.openZoteroSearch()
     };
+    // URI 入口同样走 feature 门禁：模块关闭时给出提示，而不是点了没反应
+    const routeFeatures: Record<string, string> = {
+      capture: "quickCapture", daily: "dailyJournal", feishu: "feishuSync",
+      academic: "academicTypeset", rag: "ragSearch", pomodoro: "pomodoro",
+      quiz: "quizEngine", git: "gitPanel", tasks: "tasks", goals: "goals",
+      zotero: "workbench"
+    };
+    const reqFeature = routeFeatures[act];
+    if (reqFeature && !plugin.isFeatureEnabled(reqFeature)) {
+      new Notice(`该模块已在设置中关闭：${reqFeature}`);
+      return;
+    }
     await (routes[act] ? routes[act]() : plugin.activateWorkbenchView());
   });
 }

@@ -1,8 +1,6 @@
 "use strict";
 
-import { ItemView, Notice, normalizePath, type TFile, type WorkspaceLeaf } from "obsidian";
-import { VIEW_TYPE_QUIZ } from "../constants";
-import { renderSubNav } from "./subNav";
+import { Modal, Notice, normalizePath, setIcon, type TFile } from "obsidian";
 import { formatDate, formatDuration, shuffleArray } from "../utils";
 import { parseMarkdownQuiz, updateMasterySM2, getDueOrWrongQuestions, formatWrongCalloutMarkdown, type QuizQuestion } from "../services/quizEngine";
 
@@ -25,7 +23,7 @@ interface QuizSession {
 /**
  * 原生 SM-2 互动自测视图：直接读取 Vault 内的 Markdown 题库，成绩与掌握度持久化在插件 data.json。
  */
-class QuizView extends ItemView {
+class QuizModal extends Modal {
   plugin: any;
   selectedFilePath: string;
   parsed: { meta: { title: string; desc: string }; questions: QuizQuestion[] } | null;
@@ -33,8 +31,8 @@ class QuizView extends ItemView {
   session: QuizSession | null;
   _onKeyDown: (evt: KeyboardEvent) => void;
 
-  constructor(leaf: WorkspaceLeaf, plugin: any) {
-    super(leaf);
+  constructor(app: import("obsidian").App, plugin: any) {
+    super(app);
     this.plugin = plugin;
     this.selectedFilePath = "";
     this.parsed = null;
@@ -43,24 +41,15 @@ class QuizView extends ItemView {
     this._onKeyDown = this._handleKeyDown.bind(this);
   }
 
-  getViewType(): string {
-    return VIEW_TYPE_QUIZ;
-  }
-
-  getDisplayText(): string {
-    return "知识自测";
-  }
-
-  getIcon(): string {
-    return "graduation-cap";
-  }
 
   async onOpen(): Promise<void> {
-    this.registerDomEvent(document, "keydown", this._onKeyDown);
+    this.modalEl.addClass("owb-submodal");
+    document.addEventListener("keydown", this._onKeyDown);
     await this.render();
   }
 
   async onClose(): Promise<void> {
+    document.removeEventListener("keydown", this._onKeyDown);
     this.contentEl.empty();
   }
 
@@ -89,7 +78,11 @@ class QuizView extends ItemView {
     const root = this.contentEl;
     root.empty();
     root.addClass("owb-quiz-view");
-    renderSubNav(root, this.plugin, "quiz");
+
+    if (!this.plugin.isFeatureEnabled("quizEngine")) {
+      root.createDiv({ cls: "owb-empty", text: "SM-2 知识自测模块已在设置中关闭。" });
+      return;
+    }
 
     const candidates = this.listQuizCandidateFiles();
     if (!this.selectedFilePath && candidates.length) {
@@ -99,7 +92,9 @@ class QuizView extends ItemView {
 
     // 顶部题库选择栏
     const head = root.createDiv({ cls: "owb-quiz-head" });
-    head.createEl("h2", { text: "🧪 知识自测与 SM-2 错题复习" });
+    const quizHeadEl = head.createEl("h2", { cls: "owb-inline-icon" });
+    setIcon(quizHeadEl, "flask-conical");
+    quizHeadEl.createSpan({ text: "知识自测与 SM-2 错题复习" });
 
     const pickerRow = head.createDiv({ cls: "owb-quiz-picker" });
     const select = pickerRow.createEl("select", { cls: "owb-select" });
@@ -216,7 +211,9 @@ class QuizView extends ItemView {
     startAll.disabled = !filtered.length;
     startAll.addEventListener("click", () => this.startSession(filtered, "all"));
 
-    const startFlash = btns.createEl("button", { text: `🃏 闪卡翻面记忆 (${filtered.length} 张)` });
+    const startFlash = btns.createEl("button", { cls: "owb-btn-icon" });
+    setIcon(startFlash, "layers");
+    startFlash.createSpan({ text: `闪卡翻面记忆 (${filtered.length} 张)` });
     startFlash.disabled = !filtered.length;
     startFlash.addEventListener("click", () => this.startSession(filtered, "flashcard"));
 
@@ -528,5 +525,5 @@ class QuizView extends ItemView {
 }
 
 export {
-  QuizView
+  QuizModal
 };

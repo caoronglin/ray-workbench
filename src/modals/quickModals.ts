@@ -1,6 +1,6 @@
 "use strict";
 
-import { FuzzySuggestModal, Modal, Notice, renderResults, type App, type FuzzyMatch, type TFile } from "obsidian";
+import { FuzzySuggestModal, setIcon, Modal, Notice, renderResults, type App, type FuzzyMatch, type TFile } from "obsidian";
 import { diagnoseVault, ensureSafeGitignore } from "../services/doctorService";
 
 // ── DoctorModal ──
@@ -16,7 +16,9 @@ class DoctorModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("owb-modal");
-    contentEl.createEl("h3", { text: "🩺 Vault 健康体检报告" });
+    const headingEl = contentEl.createEl("h3", { cls: "owb-inline-icon" });
+    setIcon(headingEl, "stethoscope");
+    headingEl.createSpan({ text: "Vault 健康体检报告" });
 
     const basePath = this.plugin.getVaultBasePath();
     if (!basePath) {
@@ -33,7 +35,7 @@ class DoctorModal extends Modal {
     if (!issues.length) {
       listEl.createDiv({
         cls: "owb-doctor-ok",
-        text: "✅ 全部检查通过：无悬空 CSS、无错误快捷键格式、Git 敏感凭证已受保护。"
+        text: "全部检查通过：无悬空 CSS、无错误快捷键格式、Git 敏感凭证已受保护。"
       });
       return;
     }
@@ -102,17 +104,28 @@ export class CommandPaletteModal extends FuzzySuggestModal<PaletteAction> {
 
     add("quartoExport", "出版导出", "exp-note", "Quarto 导出当前笔记 (PDF / HTML / Typst / LaTeX)", "将当前笔记渲染为出版级文档", () => p.openQuartoExportModal("note"));
     add("quartoExport", "出版导出", "exp-book", "Quarto 导出目录书本 (Book PDF / HTML)", "按 _quarto.yml 或章节顺序打包成书", () => p.openQuartoExportModal("book"));
-    add("academicTypeset", "学术排版", "acad-view", "打开学术出版子页面", "实时公式校验、BibTeX 校验与论文工程", () => p.activateAcademicView());
+    add("academicTypeset", "学术排版", "acad-view", "打开学术出版弹窗", "实时公式校验、BibTeX 校验与论文工程", () => p.activateAcademicView());
     add("academicTypeset", "学术排版", "acad-formula", "学术公式模板与 LaTeX→Typst 互转", "插入 align / cases / 矩阵等公式", () => p.openAcademicModal("formula"));
 
-    add("feishuSync", "飞书协同", "fs-view", "打开飞书协同子页面", "双向云文档同步、多维表格与每日简报", () => p.activateFeishuView());
+    add("feishuSync", "飞书协同", "fs-view", "打开飞书协同弹窗", "双向云文档同步、多维表格与每日简报", () => p.activateFeishuView());
     add("feishuSync", "飞书协同", "fs-push", "飞书：推送当前笔记到云文档", "自动创建飞书 Docx 并回写 frontmatter", () => p.pushCurrentNoteToFeishu());
     add("feishuSync", "飞书协同", "fs-brief", "飞书：推送今日工作台简报", "聚合笔记产出、待办与番茄钟到飞书群", () => p.sendDailyBriefToFeishu());
 
     add("gitPanel", "版本控制", "git-view", "打开 Git 管理面板", "分支、Stash、Diff 与冲突解决", () => p.activateGitView());
     add("gitPanel", "版本控制", "git-sync", "Git 一键提交并同步", "自动暂存、提交并拉取/推送远端", () => p.runGitQuickSync());
-    add("ragSearch", "检索图谱", "rag-view", "打开语义检索子页面 (Hybrid RAG)", "BM25 + 向量 RRF 混合检索与知识图谱", () => p.activateRagView());
+    add("ragSearch", "检索图谱", "rag-view", "打开语义检索弹窗 (Hybrid RAG)", "BM25 + 向量 RRF 混合检索与知识图谱", () => p.activateRagView());
     add("quizEngine", "复习", "quiz-view", "打开 SM-2 知识自测", "间隔重复刷题与错题复盘", () => p.activateQuizView());
+
+    add("goals", "目标", "goals-year", "打开年度目标（年=月=周=日）", "年度/月度/周/日四层目标与进度", () => p.openYearGoals());
+    add("goals", "目标", "goals-breakdown", "目标 AI 拆解到月/周/日", "决策模型判领域 + LLM 生成拆解草案", () => p.goalAiBreakdown());
+    add("projects", "项目", "proj-new", "新建项目（模板化）", "按项目模板创建并打开", () => p.createProjectInteractive());
+    add("bases", "多维表格", "bases-style", "多维表格：应用统一样式", "统一 .duowei / .base 的外观", () => p.applyBasesStyle());
+    add("autoFormat", "格式化", "fmt-note", "格式化当前笔记", "frontmatter 规范化 + 决策模型打标签", () => p.formatCurrentNote());
+    add("aiAssist", "AI", "ai-quiz", "AI：从当前笔记生成自测题", "用 LLM 把笔记变成题库", () => p.openAIQuizModal());
+    add("codeRunner", "代码", "code-run-all", "运行当前笔记全部代码块", "run-* 代码块依次执行", () => p.runAllCodeBlocks());
+    add("privacy", "隐私", "privacy-lock", "隐私区：锁定", "搜索和链接全隐身 + Git 排除", () => p.setPrivacy(true));
+    add("privacy", "隐私", "privacy-unlock", "隐私区：解锁", "恢复索引与收录", () => p.setPrivacy(false));
+    add("privacy", "隐私", "privacy-status", "隐私区：查看状态", "当前锁定状态与文件数", () => p.showPrivacyStatus());
 
     add("attachments", "整理维护", "att-mgr", "附件管理：孤儿 / 坏引用 / 体积榜", "扫描全库附件并安全归档", () => p.openAttachmentModal());
     add("imageTools", "整理维护", "img-tools", "图片工具：上传 / 格式转换 / 压缩", "支持 AVIF/WebP 转换与 SHA-256 去重", () => p.openImageToolsModal());
@@ -165,7 +178,7 @@ export class QuickOmniModal extends FuzzySuggestModal<OmniItem> {
   constructor(app: App, plugin: any) {
     super(app);
     this.plugin = plugin;
-    this.setPlaceholder("🔍 模糊搜索全库笔记或工作台快捷功能…");
+    this.setPlaceholder("模糊搜索全库笔记或工作台快捷功能…");
     this.items = this.buildItems();
   }
 

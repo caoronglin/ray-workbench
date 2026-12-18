@@ -1,7 +1,7 @@
 {
   "id": "obsidian-workbench",
   "name": "Obsidian Workbench",
-  "version": "4.5.0",
+  "version": "4.8.0",
   "minAppVersion": "1.5.0",
   "description": "一体化个人知识工作台：Typst & LaTeX/TexLab 论文公式排版、Quarto 风格 PDF/书本导出、增强版代码块运行、壁纸+毛玻璃、热力日历、目标拆解、Zotero 云端互联、SHA-256 附件去重、Git 面板、SM-2 自测、RAG 语义检索。",
   "author": "caoronglin",

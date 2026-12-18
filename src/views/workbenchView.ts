@@ -211,10 +211,9 @@ class WorkbenchView extends ItemView {
         ? `已连续更新 ${heat.streak} 天 · 单日峰值 ${heat.max} 次`
         : `近 ${heat.weeks} 周有 ${heat.activeDays} 天在产出`
     });
-    head.createDiv({
-      cls: "owb-muted owb-heat-summary",
-      text: `${heat.activeDays}/${heat.weeks * 7} 天 · 累计 ${heat.total} 次`
-    });
+    const heatSummary = head.createDiv({ cls: "owb-muted owb-heat-summary owb-meta-row" });
+    heatSummary.createSpan({ text: `${heat.activeDays}/${heat.weeks * 7} 天` });
+    heatSummary.createSpan({ text: `累计 ${heat.total} 次` });
 
     const cols = card.createDiv({ cls: "owb-heat-cols" });
     const body = cols.createDiv({ cls: "owb-heat-body" });
@@ -265,7 +264,9 @@ class WorkbenchView extends ItemView {
     const tagPanel = cols.createDiv({ cls: "owb-tag-panel" });
     const tagHead = tagPanel.createDiv({ cls: "owb-tag-head" });
     tagHead.createDiv({ cls: "owb-card-title", text: "标签统计" });
-    tagHead.createDiv({ cls: "owb-muted", text: `${tags.distinct} 个标签 · ${tags.total} 次引用` });
+    const tagCounts = tagHead.createDiv({ cls: "owb-muted owb-meta-row" });
+    tagCounts.createSpan({ text: `${tags.distinct} 个标签` });
+    tagCounts.createSpan({ text: `${tags.total} 次引用` });
     if (!tags.list.length) {
       this.emptySlot(tagPanel, "还没有任何标签，给笔记加上第一个标签后会在这里看到统计", { icon: "tags", ctaLabel: "打开收件箱", ctaIcon: "inbox", onCta: () => this.plugin.openQuickCapture() });
     } else {
@@ -371,7 +372,9 @@ class WorkbenchView extends ItemView {
     if (!this.plugin.settings.onboardingDismissed) {
       const guide = root.createDiv({ cls: "owb-card owb-onboarding" });
       const gh = guide.createDiv({ cls: "owb-card-title-row" });
-      gh.createDiv({ cls: "owb-card-title", text: "👋 欢迎使用 Obsidian Workbench" });
+      const gt = gh.createDiv({ cls: "owb-card-title owb-inline-icon" });
+      setIcon(gt, "sparkles");
+      gt.createSpan({ text: "欢迎使用 Obsidian Workbench" });
       gh.createEl("button", { cls: "owb-mini-btn", text: "不再显示" }).addEventListener("click", async () => {
         this.plugin.settings.onboardingDismissed = true;
         await (this.plugin as any).saveSettings?.();
@@ -382,10 +385,14 @@ class WorkbenchView extends ItemView {
         text: "按需启用模块、一键搜索全部功能，或快速切换学术科研 / 极简写作场景。"
       });
       const ga = guide.createDiv({ cls: "owb-pomo-actions" });
-      ga.createEl("button", { cls: "owb-mini-btn mod-cta", text: "🔍 打开功能速览" }).addEventListener("click", () =>
-        this.plugin.openCommandPalette()
-      );
-      ga.createEl("button", { cls: "owb-mini-btn", text: "⚙️ 场景预设与设置" }).addEventListener("click", () => {
+      const bPalette = ga.createEl("button", { cls: "owb-mini-btn mod-cta owb-btn-icon" });
+      setIcon(bPalette, "search");
+      bPalette.createSpan({ text: "打开功能速览" });
+      bPalette.addEventListener("click", () => this.plugin.openCommandPalette());
+      const bSettings = ga.createEl("button", { cls: "owb-mini-btn owb-btn-icon" });
+      setIcon(bSettings, "settings");
+      bSettings.createSpan({ text: "场景预设与设置" });
+      bSettings.addEventListener("click", () => {
         (this.app as any).setting?.open?.();
         (this.app as any).setting?.openTabById?.("obsidian-workbench");
       });
@@ -393,7 +400,9 @@ class WorkbenchView extends ItemView {
 
     // ── Hero ──
     const hero = root.createDiv({ cls: "owb-hero" });
-    hero.createDiv({ cls: "owb-eyebrow", text: `${todayStr} · ${getGreeting()}` });
+    const eyebrowEl = hero.createDiv({ cls: "owb-eyebrow" });
+    eyebrowEl.createSpan({ cls: "owb-eyebrow-date", text: todayStr });
+    eyebrowEl.createSpan({ text: getGreeting() });
     const dayMsgs = [
       "麟，今天先攻哪一题？",
       "麟，今天推进哪一件？",
@@ -426,7 +435,10 @@ class WorkbenchView extends ItemView {
       }
       chip.createSpan({ cls: "owb-weather-emoji", text: w.emoji });
       chip.createSpan({ cls: "owb-weather-temp", text: w.temp + "°C" });
-      chip.createSpan({ cls: "owb-muted", text: `${w.desc} · ${w.city} · 湿度 ${w.humidity}%` });
+      const wMeta = chip.createSpan({ cls: "owb-muted owb-meta-row" });
+      wMeta.createSpan({ text: String(w.desc || "") });
+      wMeta.createSpan({ text: String(w.city || "") });
+      wMeta.createSpan({ text: `湿度 ${w.humidity}%` });
     };
 
     if (this.plugin.settings.showQuote !== false) {
@@ -488,7 +500,10 @@ class WorkbenchView extends ItemView {
       const left = bar.createDiv({ cls: "owb-pomo-info" });
       const phaseLabel = pomo.phase === "work" ? "专注中" : pomo.phase === "break" ? "休息中" : "准备专注";
       const clockEl = left.createSpan({ cls: "owb-pomo-clock", text: pomo.formatRemaining() });
-      left.createSpan({ cls: "owb-muted", text: `${phaseLabel} · 今日 ${stats.sessions} 个 · ${stats.minutes} 分钟` });
+      const pMeta = left.createSpan({ cls: "owb-muted owb-meta-row" });
+      pMeta.createSpan({ text: phaseLabel });
+      pMeta.createSpan({ text: `今日 ${stats.sessions} 个` });
+      pMeta.createSpan({ text: `${stats.minutes} 分钟` });
       const progress = left.createDiv({ cls: "owb-pomo-progress" });
       const fill = progress.createDiv({ cls: "owb-pomo-progress-fill" });
 
@@ -591,9 +606,20 @@ class WorkbenchView extends ItemView {
             new Notice(`更新失败：${(err as Error)?.message}`);
           }
         });
-        const a = row.createEl("a", { cls: "owb-link", text: t.text });
-        a.setAttribute("title", `${t.text}\n${t.file.path}`);
+        // 截止日期：从正文里剥掉「📅 2026-12-17」，改成一个日期 chip（逾期红色、今日实心）
+        const rawText = t.text || "";
+        const dueMatch = rawText.match(/📅\s*(\d{4}-\d{2}-\d{2})/);
+        const due = t.dueDate || (dueMatch ? dueMatch[1] : null);
+        const cleanText = rawText.replace(/\s*📅\s*\d{4}-\d{2}-\d{2}\s*/g, " ").trim() || rawText;
+        const a = row.createEl("a", { cls: "owb-link", text: cleanText });
+        a.setAttribute("title", `${cleanText}\n${t.file.path}`);
         a.addEventListener("click", () => this.app.workspace.getLeaf(false).openFile(t.file));
+        if (due) {
+          const todayIso = formatDate(new Date(), "YYYY-MM-DD");
+          const dueCls = due < todayIso ? "owb-task-due is-overdue" : due === todayIso ? "owb-task-due is-today" : "owb-task-due";
+          const chip = row.createSpan({ cls: dueCls, text: due.slice(5) });
+          chip.setAttribute("title", due < todayIso ? `逾期：${due}` : `截止 ${due}`);
+        }
         // 任务↔项目联动：任务位于 vault/项目/<项目>/ 下时显示项目标签，点击跳项目主文件
         const projRoot = (this.plugin.settings.projectFolder || "").replace(/^\/+|\/+$/g, "");
         if (projRoot && t.file.path.startsWith(projRoot + "/")) {

@@ -1,6 +1,6 @@
 "use strict";
 
-import { Modal, Notice, normalizePath, type App, type TFile } from "obsidian";
+import { Modal, setIcon, Notice, normalizePath, type App, type TFile } from "obsidian";
 import { formatDate } from "../utils";
 import { toggleTaskInFile } from "../services/vaultStats";
 
@@ -82,7 +82,9 @@ class TaskCenterModal extends Modal {
     contentEl.empty();
     contentEl.addClass("owb-task-modal");
 
-    contentEl.createEl("h2", { text: "📋 任务中心" });
+    const headingEl = contentEl.createEl("h2", { cls: "owb-inline-icon" });
+    setIcon(headingEl, "list-checks");
+    headingEl.createSpan({ text: "任务中心" });
 
     // 新建行
     const addRow = contentEl.createDiv({ cls: "owb-task-add" });

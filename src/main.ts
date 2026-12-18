@@ -65,6 +65,8 @@ class ObsidianWorkbenchPlugin extends Plugin {
   _refreshTimer: ReturnType<typeof setTimeout> | null = null;
   _migrationApplied?: string[];
   _lastActiveFile?: TFile | null = null;
+  /** v4.8 起学术/飞书/检索/题库改为 Modal，这里跟踪已打开的弹窗以便刷新 */
+  _subModals: Set<any> = new Set();
 
   /** 按需懒加载 GitService */
   get gitService(): GitService | null {
@@ -147,10 +149,12 @@ class ObsidianWorkbenchPlugin extends Plugin {
     registerLazyViews(this, [
       { type: VIEW_TYPE_WORKBENCH, create: (leaf) => new (lazyRequire(() => require("./views/workbenchView"), "workbenchView").WorkbenchView)(leaf, this) },
       { type: VIEW_TYPE_GIT, create: (leaf) => new (lazyRequire(() => require("./views/gitView"), "gitView").GitPanelView)(leaf, this) },
-      { type: VIEW_TYPE_QUIZ, create: (leaf) => new (lazyRequire(() => require("./views/quizView"), "quizView").QuizView)(leaf, this) },
-      { type: VIEW_TYPE_RAG, create: (leaf) => new (lazyRequire(() => require("./views/ragView"), "ragView").RagView)(leaf, this) },
-      { type: VIEW_TYPE_FEISHU, create: (leaf) => new (lazyRequire(() => require("./views/feishuView"), "feishuView").FeishuView)(leaf, this) },
-      { type: VIEW_TYPE_ACADEMIC, create: (leaf) => new (lazyRequire(() => require("./views/academicView"), "academicView").AcademicView)(leaf, this) }
+      // v4.8：学术出版 / 飞书协同 / 语义检索 / 题库闪卡 从子页面改为弹窗（Modal）。
+      // 老工作区可能还存着这些视图类型的标签页，注册占位视图：打开即自动弹新弹窗并提示可关闭旧标签。
+      { type: VIEW_TYPE_QUIZ, create: (leaf) => new (lazyRequire(() => require("./views/legacyRedirect"), "legacyRedirect").LegacyRedirectView)(leaf, this, VIEW_TYPE_QUIZ, "题库闪卡", () => this.activateQuizView()) },
+      { type: VIEW_TYPE_RAG, create: (leaf) => new (lazyRequire(() => require("./views/legacyRedirect"), "legacyRedirect").LegacyRedirectView)(leaf, this, VIEW_TYPE_RAG, "语义检索", () => this.activateRagView()) },
+      { type: VIEW_TYPE_FEISHU, create: (leaf) => new (lazyRequire(() => require("./views/legacyRedirect"), "legacyRedirect").LegacyRedirectView)(leaf, this, VIEW_TYPE_FEISHU, "飞书协同", () => this.activateFeishuView()) },
+      { type: VIEW_TYPE_ACADEMIC, create: (leaf) => new (lazyRequire(() => require("./views/legacyRedirect"), "legacyRedirect").LegacyRedirectView)(leaf, this, VIEW_TYPE_ACADEMIC, "学术出版", () => this.activateAcademicView()) }
     ]);
 
     // Ribbon 图标（按模块开关动态显隐）
@@ -158,8 +162,8 @@ class ObsidianWorkbenchPlugin extends Plugin {
       workbench: this.addRibbonIcon("layout-dashboard", "打开知识工作台", () => this.activateWorkbenchView()),
       gitPanel: this.addRibbonIcon("git-branch", "打开 Git 管理面板", () => this.activateGitView()),
       quickCapture: this.addRibbonIcon("zap", "快速闪念", () => this.openQuickCapture()),
-      feishuSync: this.addRibbonIcon("send", "打开飞书协同子页面", () => this.activateFeishuView()),
-      academicTypeset: this.addRibbonIcon("sigma", "打开学术出版子页面", () => this.activateAcademicView())
+      feishuSync: this.addRibbonIcon("send", "打开飞书协同", () => this.activateFeishuView()),
+      academicTypeset: this.addRibbonIcon("sigma", "打开学术出版", () => this.activateAcademicView())
     };
 
     // 2. 声明式命令路由与代码块/编辑器处理器注册（Core 层）
@@ -297,6 +301,8 @@ class ObsidianWorkbenchPlugin extends Plugin {
     this.resetAutoSyncTimer();
     this.refreshWorkbenchViews();
     this.refreshGitViews();
+    // 子功能弹窗（题库 / 检索 / 飞书 / 学术）如果开着，也随开关变化重渲染
+    this.refreshLinkedSubViews();
   }
 
   getVaultBasePath(): string | null {
@@ -443,19 +449,37 @@ class ObsidianWorkbenchPlugin extends Plugin {
     await activateWorkspaceView(this.app, VIEW_TYPE_GIT, "right");
   }
 
+  /** 同一类弹窗已开着 → 不重复叠，重渲染并返回 true */
+  _openSubModal(modal: any): void {
+    for (const m of this._subModals) {
+      if (m && m.constructor === modal.constructor && m.modalEl && m.modalEl.isConnected) {
+        try {
+          void Promise.resolve(m.render?.()).catch(() => {});
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
+    }
+    this._subModals.add(modal);
+    const prevClose = typeof modal.onClose === "function" ? modal.onClose.bind(modal) : null;
+    modal.onClose = () => {
+      this._subModals.delete(modal);
+      try {
+        prevClose?.();
+      } catch {
+        /* ignore */
+      }
+    };
+    modal.open();
+  }
+
   async activateQuizView(initialFilePath: string = ""): Promise<void> {
     if (!this.isFeatureEnabled("quizEngine")) return;
-    const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_QUIZ);
-    const leaf = existing.length ? existing[0] : this.app.workspace.getLeaf("tab");
-    await leaf!.setViewState({ type: VIEW_TYPE_QUIZ, active: true });
-    this.app.workspace.revealLeaf(leaf!);
-    const quizView = leaf?.view as any;
-    if (initialFilePath && quizView && typeof quizView.loadSelectedBank === "function") {
-      quizView.selectedFilePath = initialFilePath;
-      quizView.session = null;
-      await quizView.loadSelectedBank(initialFilePath);
-      await quizView.render?.();
-    }
+    const { QuizModal } = lazyRequire(() => require("./views/quizView"), "quizView");
+    const modal = new QuizModal(this.app, this);
+    if (initialFilePath) modal.selectedFilePath = initialFilePath;
+    this._openSubModal(modal);
   }
 
   openCommandPalette(): void {
@@ -479,6 +503,13 @@ class ObsidianWorkbenchPlugin extends Plugin {
     if (!this.isFeatureEnabled("aiAssist")) return;
     const { AIQuizModal } = lazyRequire(() => require("./modals/aiQuizModal"), "aiQuizModal");
     new AIQuizModal(this.app, this).open();
+  }
+
+  /** 运行当前笔记里的全部 run-* 代码块（供功能速览导航调用）。 */
+  async runAllCodeBlocks(): Promise<void> {
+    if (!this.isFeatureEnabled("codeRunner")) return;
+    const { runAllInActiveNote } = lazyRequire(() => require("./services/codeRunner"), "codeRunner");
+    await runAllInActiveNote(this.app, this);
   }
 
   openDailyNote(offsetDays: number): void {
@@ -884,7 +915,8 @@ class ObsidianWorkbenchPlugin extends Plugin {
 
   async activateRagView(): Promise<void> {
     if (!this.isFeatureEnabled("ragSearch")) return;
-    await activateWorkspaceView(this.app, VIEW_TYPE_RAG, "main");
+    const { RagModal } = lazyRequire(() => require("./views/ragView"), "ragView");
+    this._openSubModal(new RagModal(this.app, this));
   }
 
   async buildRagIndex(): Promise<void> {
@@ -906,12 +938,14 @@ class ObsidianWorkbenchPlugin extends Plugin {
 
   async activateFeishuView(): Promise<void> {
     if (!this.isFeatureEnabled("feishuSync")) return;
-    await activateWorkspaceView(this.app, VIEW_TYPE_FEISHU, "main");
+    const { FeishuModal } = lazyRequire(() => require("./views/feishuView"), "feishuView");
+    this._openSubModal(new FeishuModal(this.app, this));
   }
 
   async activateAcademicView(): Promise<void> {
     if (!this.isFeatureEnabled("academicTypeset")) return;
-    await activateWorkspaceView(this.app, VIEW_TYPE_ACADEMIC, "main");
+    const { AcademicModal } = lazyRequire(() => require("./views/academicView"), "academicView");
+    this._openSubModal(new AcademicModal(this.app, this));
   }
 
   async pushCurrentNoteToFeishu(): Promise<void> {
@@ -945,10 +979,17 @@ class ObsidianWorkbenchPlugin extends Plugin {
   }
 
   refreshLinkedSubViews(): void {
-    for (const vt of [VIEW_TYPE_FEISHU, VIEW_TYPE_ACADEMIC]) {
-      for (const leaf of this.app.workspace.getLeavesOfType(vt)) {
-        const v = leaf.view as unknown as { render?: () => Promise<void> | void };
-        if (v && typeof v.render === "function") v.render();
+    for (const m of Array.from(this._subModals)) {
+      if (!m) continue;
+      // 已关闭的弹窗（modalEl 不在 DOM 里）从集合里清掉
+      if (m.modalEl && m.modalEl.isConnected === false) {
+        this._subModals.delete(m);
+        continue;
+      }
+      try {
+        if (typeof m.render === "function") void Promise.resolve(m.render()).catch(() => {});
+      } catch {
+        /* 单个弹窗重绘失败不影响其它 */
       }
     }
   }

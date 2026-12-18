@@ -1,6 +1,6 @@
 "use strict";
 
-import { Modal, Notice, Setting, type App } from "obsidian";
+import { Modal, setIcon, Notice, Setting, type App } from "obsidian";
 import { engineInfo, collectImages, convertFiles, saveImage, assetDirFor, SUPPORTED_OUT, DEFAULT_FORMAT } from "../services/imageService";
 import { fmtSize } from "./attachmentModal";
 
@@ -36,7 +36,9 @@ class ImageToolsModal extends Modal {
     contentEl.empty();
     contentEl.addClass("owb-img-modal");
 
-    contentEl.createEl("h2", { text: "🖼️ 图片工具" });
+    const headingEl = contentEl.createEl("h2", { cls: "owb-inline-icon" });
+    setIcon(headingEl, "image");
+    headingEl.createSpan({ text: "图片工具" });
 
     // ── 引擎状态 ──
     const info = engineInfo();

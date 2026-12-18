@@ -1,8 +1,6 @@
 "use strict";
 
-import { ItemView, Notice, setIcon } from "obsidian";
-import { VIEW_TYPE_FEISHU } from "../constants";
-import { renderSubNav } from "./subNav";
+import { Modal, Notice, setIcon } from "obsidian";
 import {
   buildDailyBriefMarkdown,
   createFeishuTask,
@@ -18,7 +16,7 @@ import {
 import { collectWorkbenchData } from "../services/vaultStats";
 import { goalProgress, loadGoalTree } from "../services/goalService";
 
-export class FeishuView extends ItemView {
+export class FeishuModal extends Modal {
   plugin: any;
   docInput: string;
   bitableApp: string;
@@ -26,8 +24,8 @@ export class FeishuView extends ItemView {
   busy: boolean;
   lastLog: string;
 
-  constructor(leaf: import("obsidian").WorkspaceLeaf, plugin: any) {
-    super(leaf);
+  constructor(app: import("obsidian").App, plugin: any) {
+    super(app);
     this.plugin = plugin;
     this.docInput = "";
     this.bitableApp = plugin.settings?.feishuBitableAppToken || "";
@@ -36,19 +34,9 @@ export class FeishuView extends ItemView {
     this.lastLog = "";
   }
 
-  getViewType(): string {
-    return VIEW_TYPE_FEISHU;
-  }
-
-  getDisplayText(): string {
-    return "飞书协同";
-  }
-
-  getIcon(): string {
-    return "send";
-  }
 
   async onOpen(): Promise<void> {
+    this.modalEl.addClass("owb-submodal");
     await this.render();
   }
 
@@ -61,7 +49,6 @@ export class FeishuView extends ItemView {
     const prevScroll = root.scrollTop;
     root.empty();
     root.addClass("owb-subview");
-    renderSubNav(root, this.plugin, "feishu");
 
     if (!this.plugin.isFeatureEnabled("feishuSync")) {
       root.createDiv({ cls: "owb-empty", text: "飞书协同模块已在设置中关闭。" });
@@ -77,15 +64,15 @@ export class FeishuView extends ItemView {
     const titleRow = head.createDiv({ cls: "owb-card-title-row" });
     const titleWrap = titleRow.createDiv({ cls: "owb-card-title", text: "飞书协同工作台 (Feishu / Lark)" });
     setIcon(titleWrap.createSpan({ cls: "owb-sub-icon" }), "send");
-    titleRow.createEl("button", { cls: "owb-mini-btn", text: "返回主工作台" }).addEventListener("click", () =>
-      this.plugin.activateWorkbenchView()
-    );
+    titleRow.createEl("button", { cls: "owb-mini-btn", text: "关闭" }).addEventListener("click", () => this.close());
 
     const statusRow = head.createDiv({ cls: "owb-pomo-actions" });
-    statusRow.createSpan({
-      cls: "owb-muted",
-      text: `自建应用：${hasApp ? "✅ 已配置" : "⚪ 未配置"} · Webhook：${hasWebhook ? "✅ 已配置" : "⚪ 未配置"}`
-    });
+    const statusMeta = statusRow.createSpan({ cls: "owb-muted owb-meta-row" });
+    for (const [label, ok] of [["自建应用", hasApp], ["Webhook", hasWebhook]] as Array<[string, boolean]>) {
+      const chip = statusMeta.createSpan({ cls: "owb-tool-status " + (ok ? "is-on" : "is-off") });
+      chip.createSpan({ text: label });
+      chip.createSpan({ cls: "owb-tool-state", text: ok ? "已配置" : "未配置" });
+    }
     statusRow.createEl("button", { cls: "owb-mini-btn", text: "测试连接" }).addEventListener("click", async () => {
       const checks: string[] = [];
       if (hasApp) {

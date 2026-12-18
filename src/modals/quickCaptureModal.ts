@@ -1,6 +1,6 @@
 "use strict";
 
-import { Modal, Notice, normalizePath, type App, type Plugin, type TFile } from "obsidian";
+import { Modal, setIcon, Notice, normalizePath, type App, type Plugin, type TFile } from "obsidian";
 import { formatDate, insertCaptureLine } from "../utils";
 
 let lastSavedTags: string[] = [];
@@ -43,7 +43,9 @@ class QuickCaptureModal extends Modal {
     contentEl.empty();
     contentEl.addClass("owb-modal");
 
-    contentEl.createEl("h3", { text: "💡 快速闪念" });
+    const headingEl = contentEl.createEl("h3", { cls: "owb-inline-icon" });
+    setIcon(headingEl, "zap");
+    headingEl.createSpan({ text: "快速闪念" });
 
     // 目标切换（收件箱 / 今日日记）
     const targetRow = contentEl.createDiv({ cls: "owb-tag-row" });
