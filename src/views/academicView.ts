@@ -47,7 +47,7 @@ export class AcademicModal extends Modal {
     // 顶部栏
     const head = root.createDiv({ cls: "owb-card" });
     const titleRow = head.createDiv({ cls: "owb-card-title-row" });
-    titleRow.createDiv({ cls: "owb-card-title", text: "学术写作与出版子页面 · Typst / LaTeX / Quarto" });
+    titleRow.createDiv({ cls: "owb-card-title", text: "学术写作与出版工作台 · Typst / LaTeX / Quarto" });
     const navActs = titleRow.createDiv({ cls: "owb-pomo-actions" });
     navActs.createEl("button", { cls: "owb-mini-btn mod-cta", text: "导出当前笔记 PDF" }).addEventListener("click", () =>
       this.plugin.openQuartoExportModal("note")

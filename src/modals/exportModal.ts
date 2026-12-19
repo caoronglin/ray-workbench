@@ -35,7 +35,7 @@ export class QuartoExportModal extends Modal {
     this.authorOverride = "";
     this.busy = false;
 
-    const activeFile: TFile | null = app.workspace.getActiveFile();
+    const activeFile: TFile | null = app.workspace.getActiveFile() || plugin._lastActiveFile || null;
     if (initialMode === "book") {
       this.sourcePath = activeFile && activeFile.parent ? activeFile.parent.path : s.projectFolder || "notes";
     } else {
@@ -60,14 +60,14 @@ export class QuartoExportModal extends Modal {
         d.onChange((v) => {
           this.mode = v as "note" | "book";
           if (this.mode === "book") {
-            const f = this.app.workspace.getActiveFile();
+            const f = this.app.workspace.getActiveFile() || this.plugin._lastActiveFile || null;
             if (f && f.parent && this.sourcePath.endsWith(".md")) {
               this.sourcePath = f.parent.path;
             }
             this.theme = "book";
             this.numberSections = true;
           } else {
-            const f = this.app.workspace.getActiveFile();
+            const f = this.app.workspace.getActiveFile() || this.plugin._lastActiveFile || null;
             if (f) this.sourcePath = f.path;
           }
           this.onOpen();

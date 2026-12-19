@@ -1,0 +1,6 @@
+/* 代码块强调边框（跟随当前主题 --interactive-accent） */
+.markdown-preview-view pre,
+.markdown-rendered pre {
+  border-left: 3px solid var(--interactive-accent);
+  border-radius: 6px;
+}

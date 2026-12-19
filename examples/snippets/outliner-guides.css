@@ -1,0 +1,6 @@
+/* Outliner 原生缩进参考线美化（来自 obsidian-workbench-setup，跟随主题强调色） */
+body {
+  --indentation-guide-width: 1.5px;
+  --indentation-guide-color: color-mix(in srgb, var(--text-muted) 28%, transparent);
+  --indentation-guide-color-active: var(--interactive-accent);
+}

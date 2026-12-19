@@ -47,7 +47,7 @@ func wins(incoming, current SyncOp) bool {
 	if incoming.Lamport != current.Lamport {
 		return incoming.Lamport > current.Lamport
 	}
-	return incoming.DeviceID >= current.DeviceID
+	return incoming.DeviceID > current.DeviceID
 }
 
 // Push 接收桌面端或移动端批量增量操作，自动推进 Lamport 时钟并解决并发冲突。

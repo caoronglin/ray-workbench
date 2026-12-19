@@ -1,4 +1,4 @@
-name: Release Obsidian Plugin & Go Binaries
+name: Release Multi-Platform Obsidian Plugin & Go Engine
 
 on:
   push:
@@ -7,21 +7,39 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v4.5.0)"
+        description: "Release tag (e.g. v4.8.0)"
         required: true
+        type: string
+      prerelease:
+        description: "Mark GitHub Release as pre-release"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "Build and verify all platform packages without publishing a GitHub Release"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build-and-release:
-    name: Package & Publish GitHub Release
+  prepare-and-build-plugin:
+    name: Verify & Build Core Plugin + WASM
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve release version & verify manifest.json consistency
+      - name: Resolve release version & verify manifest/package consistency
         id: ver
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
@@ -30,10 +48,8 @@ jobs:
           PKG_VER=$(node -p "require('./package.json').version")
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
-          plugin_zip="obsidian-workbench-${TAG}-plugin.zip"
-          echo "plugin_zip=${plugin_zip}" >> "$GITHUB_OUTPUT"
           if [ "$VER" != "$MAN_VER" ] || [ "$VER" != "$PKG_VER" ]; then
-            echo "Version mismatch: tag=$VER manifest=$MAN_VER package=$PKG_VER"
+            echo "::error::Version mismatch: tag=$VER manifest.json=$MAN_VER package.json=$PKG_VER"
             exit 1
           fi
 
@@ -47,59 +63,224 @@ jobs:
           node-version: "26"
           cache: "pnpm"
 
-      - uses: actions/setup-go@v6
+      - name: Setup Go (from go.mod)
+        uses: actions/setup-go@v6
         with:
-          go-version: "1.27"
+          go-version-file: go-engine/go.mod
           cache-dependency-path: go-engine/go.mod
 
-      - name: Run full verification & build minified plugin
+      - name: Run full TypeScript verification & minified dist build
         run: |
           pnpm install --no-frozen-lockfile
           pnpm lint
           node --test scripts/verify-core.mjs
+          pnpm test
           pnpm test:ablation
           pnpm dist
 
-      - name: Test Go engine & build WASM + cross-platform workbenchd binaries
+      - name: Vet, race-test Go engine & compile WebAssembly (js/wasm)
         run: |
           cd go-engine
-          go test -v -race ./...
-          make wasm
-          mkdir -p ../release-assets
-          build_cli() {
-            local os="$1" arch="$2" output="$3"
-            GOOS="$os" GOARCH="$arch" go build \
-              -ldflags="-s -w" -o "../release-assets/$output" ./cmd/workbenchd
-          }
-          build_cli linux amd64 workbenchd-linux-amd64
-          build_cli linux arm64 workbenchd-linux-arm64
-          build_cli darwin amd64 workbenchd-darwin-amd64
-          build_cli darwin arm64 workbenchd-darwin-arm64
-          build_cli windows amd64 workbenchd-windows-amd64.exe
+          go vet ./...
+          go test -v -race -count=1 ./...
+          CGO_ENABLED=0 make wasm
 
-      - name: Assemble Obsidian Community Plugin & BRAT assets
+      - name: Assemble universal plugin & mobile WASM packages
         run: |
-          mkdir -p release-assets/obsidian-workbench
-          cp main.js manifest.json styles.css versions.json \
-            workbench.wasm wasm_exec.js release-assets/obsidian-workbench/
-          cp main.js manifest.json styles.css versions.json \
-            workbench.wasm wasm_exec.js release-assets/
-          zip_name="obsidian-workbench-${{ steps.ver.outputs.tag }}-plugin.zip"
+          TAG="${{ steps.ver.outputs.tag }}"
+          mkdir -p core-assets/obsidian-workbench
+
+          # Flat files for Obsidian Community Plugin / BRAT
+          cp main.js manifest.json styles.css versions.json workbench.wasm wasm_exec.js core-assets/
+          cp main.js manifest.json styles.css versions.json workbench.wasm wasm_exec.js core-assets/obsidian-workbench/
+
+          # Universal plugin zip (Desktop + Mobile via WASM)
+          (cd core-assets && zip -rq "obsidian-workbench-${TAG}-plugin.zip" obsidian-workbench)
+
+          # Mobile / WASM-only lightweight package (iOS & Android Obsidian)
+          mkdir -p mobile-stage/obsidian-workbench
+          cp main.js manifest.json styles.css versions.json workbench.wasm wasm_exec.js mobile-stage/obsidian-workbench/
+          cp README.md mobile-stage/
+          (cd mobile-stage && zip -rq "../core-assets/obsidian-workbench-${TAG}-mobile-wasm.zip" obsidian-workbench README.md)
+
+      - name: Upload core plugin & WASM artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-plugin-assets
+          path: |
+            core-assets/main.js
+            core-assets/manifest.json
+            core-assets/styles.css
+            core-assets/versions.json
+            core-assets/workbench.wasm
+            core-assets/wasm_exec.js
+            core-assets/obsidian-workbench-*-plugin.zip
+            core-assets/obsidian-workbench-*-mobile-wasm.zip
+          retention-days: 7
+
+  build-platform-packages:
+    name: Build ${{ matrix.label }} (${{ matrix.goos }}/${{ matrix.goarch }})
+    needs: prepare-and-build-plugin
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            ext: ""
+            archive: tar.gz
+            label: Linux x64
+          - goos: linux
+            goarch: arm64
+            ext: ""
+            archive: tar.gz
+            label: Linux ARM64
+          - goos: darwin
+            goarch: amd64
+            ext: ""
+            archive: tar.gz
+            label: macOS Intel
+          - goos: darwin
+            goarch: arm64
+            ext: ""
+            archive: tar.gz
+            label: macOS Apple Silicon
+          - goos: windows
+            goarch: amd64
+            ext: ".exe"
+            archive: zip
+            label: Windows x64
+          - goos: windows
+            goarch: arm64
+            ext: ".exe"
+            archive: zip
+            label: Windows ARM64
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go (from go.mod)
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go-engine/go.mod
+          cache-dependency-path: go-engine/go.mod
+
+      - name: Download core plugin & WASM files
+        uses: actions/download-artifact@v4
+        with:
+          name: core-plugin-assets
+          path: core-assets
+
+      - name: Cross-compile static workbenchd binary
+        run: |
+          mkdir -p platform-out
+          BIN_STANDALONE="workbenchd-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}"
+          (
+            cd go-engine
+            CGO_ENABLED=0 GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.goarch }}" \
+              go build -trimpath -ldflags="-s -w" \
+              -o "../platform-out/${BIN_STANDALONE}" ./cmd/workbenchd
+          )
+          if [ "${{ matrix.goos }}" != "windows" ]; then
+            chmod +x "platform-out/${BIN_STANDALONE}"
+          fi
+
+      - name: Package all-in-one platform bundle
+        run: |
+          TAG="${{ needs.prepare-and-build-plugin.outputs.tag }}"
+          PLAT="${{ matrix.goos }}-${{ matrix.goarch }}"
+          BIN_STANDALONE="workbenchd-${PLAT}${{ matrix.ext }}"
+          BUNDLE_ROOT="bundle-stage/obsidian-workbench-${TAG}-${PLAT}"
+
+          mkdir -p "${BUNDLE_ROOT}/obsidian-workbench/bin"
+          cp core-assets/main.js core-assets/manifest.json core-assets/styles.css \
+             core-assets/versions.json core-assets/workbench.wasm core-assets/wasm_exec.js \
+             "${BUNDLE_ROOT}/obsidian-workbench/"
+          cp "platform-out/${BIN_STANDALONE}" "${BUNDLE_ROOT}/obsidian-workbench/bin/workbenchd${{ matrix.ext }}"
+
+          if [ -d examples/snippets ]; then
+            mkdir -p "${BUNDLE_ROOT}/snippets"
+            cp examples/snippets/*.css "${BUNDLE_ROOT}/snippets/"
+          fi
+          cp README.md "${BUNDLE_ROOT}/"
+          [ -f INSTALL.md ] && cp INSTALL.md "${BUNDLE_ROOT}/"
+
+          if [ "${{ matrix.archive }}" = "tar.gz" ]; then
+            tar -C bundle-stage -czf "platform-out/obsidian-workbench-${TAG}-${PLAT}.tar.gz" "obsidian-workbench-${TAG}-${PLAT}"
+          else
+            (cd bundle-stage && zip -rq "../platform-out/obsidian-workbench-${TAG}-${PLAT}.zip" "obsidian-workbench-${TAG}-${PLAT}")
+          fi
+
+      - name: Upload platform bundle & binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: platform-out/*
+          retention-days: 7
+
+  publish-release:
+    name: Assemble Checksums & Publish GitHub Release
+    needs: [prepare-and-build-plugin, build-platform-packages]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt & release notes table
+        run: |
+          TAG="${{ needs.prepare-and-build-plugin.outputs.tag }}"
+          mkdir -p release-assets
+          cp all-artifacts/* release-assets/
+
           (
             cd release-assets
-            zip -r "$zip_name" obsidian-workbench
+            LC_ALL=C sha256sum \
+              main.js manifest.json styles.css versions.json workbench.wasm wasm_exec.js \
+              obsidian-workbench-*.zip obsidian-workbench-*.tar.gz workbenchd-* \
+              > SHA256SUMS.txt
           )
-          (
-            cd release-assets
-            sha256sum main.js manifest.json styles.css workbench.wasm \
-              wasm_exec.js "$zip_name" workbenchd-* > SHA256SUMS.txt
-          )
+
+          cat > release-body.md <<EOF
+          ## Obsidian Workbench ${TAG} — 多平台发布包
+
+          ### 平台一体化安装包（含插件本体 + WASM 引擎 + 原生 \`workbenchd\` 守护进程 + CSS 片段）
+
+          | 平台 / 架构 | 推荐下载包 | 内含内容 |
+          | --- | --- | --- |
+          | **Windows (x64)** | \`obsidian-workbench-${TAG}-windows-amd64.zip\` | 插件 + WASM + \`workbenchd.exe\` + CSS 片段 |
+          | **Windows (ARM64)** | \`obsidian-workbench-${TAG}-windows-arm64.zip\` | 插件 + WASM + \`workbenchd.exe\` + CSS 片段 |
+          | **macOS (Apple Silicon / M1-M4)** | \`obsidian-workbench-${TAG}-darwin-arm64.tar.gz\` | 插件 + WASM + \`workbenchd\` + CSS 片段 |
+          | **macOS (Intel)** | \`obsidian-workbench-${TAG}-darwin-amd64.tar.gz\` | 插件 + WASM + \`workbenchd\` + CSS 片段 |
+          | **Linux (x64)** | \`obsidian-workbench-${TAG}-linux-amd64.tar.gz\` | 插件 + WASM + \`workbenchd\` + CSS 片段 |
+          | **Linux (ARM64)** | \`obsidian-workbench-${TAG}-linux-arm64.tar.gz\` | 插件 + WASM + \`workbenchd\` + CSS 片段 |
+          | **iOS / Android 移动端** | \`obsidian-workbench-${TAG}-mobile-wasm.zip\` | 轻量插件 + \`workbench.wasm\`（零原生依赖） |
+          | **通用插件包 / BRAT** | \`obsidian-workbench-${TAG}-plugin.zip\` | 标准 Obsidian 插件目录（支持 BRAT 直接拉取平铺文件） |
+
+          > 全部发布文件均附带 \`SHA256SUMS.txt\` 校验和，可通过 \`sha256sum -c SHA256SUMS.txt\` 验证完整性。
+          EOF
+
+      - name: Upload dry-run release bundle (when dry_run=true)
+        if: ${{ github.event.inputs.dry_run == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dry-run-${{ needs.prepare-and-build-plugin.outputs.tag }}
+          path: |
+            release-assets/*
+            release-body.md
+          retention-days: 14
 
       - name: Publish GitHub Release
+        if: ${{ github.event.inputs.dry_run != 'true' }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: "Obsidian Workbench ${{ steps.ver.outputs.tag }}"
+          tag_name: ${{ needs.prepare-and-build-plugin.outputs.tag }}
+          name: "Obsidian Workbench ${{ needs.prepare-and-build-plugin.outputs.tag }}"
+          body_path: release-body.md
+          prerelease: ${{ github.event.inputs.prerelease == 'true' }}
           generate_release_notes: true
           files: |
             release-assets/main.js
@@ -108,10 +289,7 @@ jobs:
             release-assets/versions.json
             release-assets/workbench.wasm
             release-assets/wasm_exec.js
-            release-assets/${{ steps.ver.outputs.plugin_zip }}
-            release-assets/workbenchd-linux-amd64
-            release-assets/workbenchd-linux-arm64
-            release-assets/workbenchd-darwin-amd64
-            release-assets/workbenchd-darwin-arm64
-            release-assets/workbenchd-windows-amd64.exe
+            release-assets/obsidian-workbench-*.zip
+            release-assets/obsidian-workbench-*.tar.gz
+            release-assets/workbenchd-*
             release-assets/SHA256SUMS.txt

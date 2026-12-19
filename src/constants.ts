@@ -166,6 +166,13 @@ const DEFAULT_SETTINGS = {
   // 番茄钟与专注统计
   pomodoroWorkMinutes: 25,
   pomodoroBreakMinutes: 5,
+  pomodoroLongBreakMinutes: 15,
+  pomodoroLongBreakInterval: 4,
+  pomodoroDailyGoal: 8,
+  pomodoroAutoStartBreak: false,
+  pomodoroAutoStartWork: false,
+  pomodoroSoundEnabled: true,
+  pomodoroAmbientSound: "off",
   pomodoroStats: {},
 
   // AI 辅助
@@ -179,6 +186,7 @@ const DEFAULT_SETTINGS = {
   quizShuffleQuestions: false,
   quizShuffleOptions: false,
   quizWrongExportPath: "notes/bio/生信学习/错题复盘.md",
+  quizExportFolder: "exports/quiz",
   quizStore: {
     version: 2,
     times: 0,

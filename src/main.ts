@@ -96,13 +96,28 @@ class ObsidianWorkbenchPlugin extends Plugin {
       () => this.settings,
       async (finishedPhase: string) => {
         await this.saveSettings();
-        new Notice(
-          finishedPhase === "work"
-            ? "🍅 专注番茄完成！休息一下吧"
-            : "☕ 休息结束，准备开启下一轮专注",
-          6000
-        );
-        if (finishedPhase === "work") await this.logPomodoroToDaily();
+        if (this.settings.pomodoroSoundEnabled !== false) {
+          try {
+            const { playPomodoroChime } = lazyRequire(() => require("./modals/pomodoroFullscreen"), "pomodoroFullscreen");
+            playPomodoroChime();
+          } catch {
+            // 忽略无音频环境
+          }
+        }
+        if (finishedPhase === "work") {
+          const suggestLong = this._pomodoro?.shouldTakeLongBreak?.();
+          new Notice(
+            suggestLong
+              ? "🍅 本轮循环已完成！建议开启一次长休放松一下"
+              : "🍅 专注番茄完成！短休片刻吧",
+            6500
+          );
+          await this.logPomodoroToDaily();
+        } else if (finishedPhase === "longBreak") {
+          new Notice("🌿 长休结束，精力已恢复，准备开启新一轮专注！", 6000);
+        } else {
+          new Notice("☕ 短休结束，准备开启下一轮专注", 6000);
+        }
         this.updatePomodoroStatusBar();
         this.refreshWorkbenchViews();
       }
@@ -198,6 +213,9 @@ class ObsidianWorkbenchPlugin extends Plugin {
     // 文件变化防抖刷新
     this._refreshTimer = null;
     const scheduleRefresh = (invalidateWb = false) => {
+      if (lazyRequire.has("vaultStats")) {
+        lazyRequire.get("vaultStats").invalidateVaultStatsCache?.();
+      }
       if (invalidateWb) {
         for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_WORKBENCH)) {
           (leaf.view as any)?.invalidateHeat?.();
@@ -342,12 +360,14 @@ class ObsidianWorkbenchPlugin extends Plugin {
   async logPomodoroToDaily(): Promise<void> {
     if (!this.isFeatureEnabled("dailyJournal")) return;
     try {
-      const mins = Number(this.settings.pomodoroWorkMinutes) || 25;
+      const mins = this._pomodoro?.lastCompletedMinutes || Number(this.settings.pomodoroWorkMinutes) || 25;
+      const task = (this._pomodoro?.lastCompletedTask || this._pomodoro?.currentTask || "").trim();
       const { openDaily } = lazyRequire(() => require("./services/dailyService"), "dailyService");
       const file = await openDaily(this.app, this.settings, 0);
       if (!file) return;
       const stamp = formatDate(new Date(), "HH:mm");
-      const line = `- 🍅 ${stamp} 专注 ${mins} 分钟`;
+      const taskSuffix = task ? ` · ${task}` : "";
+      const line = `- 🍅 ${stamp} 专注 ${mins} 分钟${taskSuffix}`;
       await this.app.vault.process(file, (content) => {
         if (content.includes(line)) return content;
         const idx = content.indexOf("## 📝 记录");
@@ -477,6 +497,16 @@ class ObsidianWorkbenchPlugin extends Plugin {
   async activateQuizView(initialFilePath: string = ""): Promise<void> {
     if (!this.isFeatureEnabled("quizEngine")) return;
     const { QuizModal } = lazyRequire(() => require("./views/quizView"), "quizView");
+    if (initialFilePath) {
+      for (const m of this._subModals) {
+        if (m && m instanceof QuizModal && m.modalEl && m.modalEl.isConnected) {
+          m.selectedFilePath = initialFilePath;
+          m.session = null;
+          void Promise.resolve(m.render?.()).catch(() => {});
+          return;
+        }
+      }
+    }
     const modal = new QuizModal(this.app, this);
     if (initialFilePath) modal.selectedFilePath = initialFilePath;
     this._openSubModal(modal);
@@ -487,10 +517,10 @@ class ObsidianWorkbenchPlugin extends Plugin {
     new CommandPaletteModal(this.app, this).open();
   }
 
-  openQuickCapture(): void {
+  openQuickCapture(initialText: string = ""): void {
     if (!this.isFeatureEnabled("quickCapture")) return;
     const { QuickCaptureModal } = lazyRequire(() => require("./modals/quickCaptureModal"), "quickCaptureModal");
-    new QuickCaptureModal(this.app, this).open();
+    new QuickCaptureModal(this.app, this, initialText).open();
   }
 
   openDoctorModal(): void {
@@ -611,11 +641,14 @@ class ObsidianWorkbenchPlugin extends Plugin {
   async formatCurrentNote(): Promise<void> {
     const leaf = this.app.workspace.getMostRecentLeaf();
     const view = (leaf && leaf.view ? leaf.view : null) as { file?: TFile } | null;
-    if (!view || !view.file || view.file.extension !== "md") {
+    const target = (view && view.file && view.file.extension === "md" ? view.file : null)
+      || this.app.workspace.getActiveFile()
+      || this._lastActiveFile;
+    if (!target || target.extension !== "md") {
       new Notice("先打开一篇笔记");
       return;
     }
-    await this.formatNoteFile(view.file);
+    await this.formatNoteFile(target);
   }
 
   openPomodoroFullscreen(): void {
@@ -929,9 +962,13 @@ class ObsidianWorkbenchPlugin extends Plugin {
     }
   }
 
-  refreshWorkbenchViews(): void {
+  refreshWorkbenchViews(invalidate = false): void {
+    if (invalidate && lazyRequire.has("vaultStats")) {
+      lazyRequire.get("vaultStats").invalidateVaultStatsCache?.();
+    }
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_WORKBENCH)) {
-      const v = leaf.view as unknown as { render?: () => Promise<void> | void };
+      const v = leaf.view as unknown as { invalidateHeat?: () => void; render?: () => Promise<void> | void };
+      if (invalidate) v?.invalidateHeat?.();
       if (v && typeof v.render === "function") v.render();
     }
   }

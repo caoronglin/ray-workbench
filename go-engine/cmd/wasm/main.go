@@ -40,7 +40,7 @@ func toJSON(v any) string {
 
 func main() {
 	api := js.Global().Get("Object").New()
-	api.Set("version", "4.4.0-go-wasm")
+	api.Set("version", "4.8.0-go-wasm")
 
 	// 1. RAG 倒排索引加权 BM25
 	api.Set("bm25Search", js.FuncOf(func(_ js.Value, args []js.Value) any {

@@ -40,7 +40,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
-    const ver = this.plugin.manifest?.version || "4.5.0";
+    const ver = this.plugin.manifest?.version || "4.8.0";
     containerEl.createEl("h2", { text: `Obsidian Workbench v${ver}` });
 
     // ── 实时搜索设置项 + 一键场景预设 ──
@@ -192,6 +192,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
           t.setPlaceholder("vault/日记").setValue(this.plugin.settings.dailyFolder).onChange(async (v) => {
             this.plugin.settings.dailyFolder = v.trim();
             await this.plugin.saveSettings();
+            this.plugin.refreshWorkbenchViews(true);
           });
         });
       new Setting(containerEl)
@@ -202,6 +203,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
           t.setPlaceholder("vault/项目").setValue(this.plugin.settings.projectFolder).onChange(async (v) => {
             this.plugin.settings.projectFolder = v.trim();
             await this.plugin.saveSettings();
+            this.plugin.refreshWorkbenchViews(true);
           });
         });
       // ── 外观：壁纸 / 毛玻璃 / 热力 ──
@@ -280,6 +282,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
             this.plugin.settings.glassEffect = v;
             await this.plugin.saveSettings();
             this.plugin.refreshWorkbenchViews();
+            this.display();
           })
         );
 
@@ -378,7 +381,22 @@ class WorkbenchSettingTab extends PluginSettingTab {
           t.setValue(this.plugin.settings.onlyDueTasks).onChange(async (v) => {
             this.plugin.settings.onlyDueTasks = v;
             await this.plugin.saveSettings();
+            this.plugin.refreshWorkbenchViews(true);
           })
+        );
+      new Setting(containerEl)
+        .setName("沉睡笔记判定天数")
+        .setDesc("超过该天数未修改的笔记将计入工作台「沉睡笔记」与「洞察镜」（默认 30 天）")
+        .addText((t) =>
+          t
+            .setPlaceholder("30")
+            .setValue(String(this.plugin.settings.forgottenDays ?? 30))
+            .onChange(async (v) => {
+              const n = Number.parseInt(v, 10);
+              this.plugin.settings.forgottenDays = Number.isFinite(n) && n >= 1 ? Math.min(3650, n) : 30;
+              await this.plugin.saveSettings();
+              this.plugin.refreshWorkbenchViews(true);
+            })
         );
     }
 
@@ -441,6 +459,33 @@ class WorkbenchSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           })
         );
+      new Setting(containerEl)
+        .setName("Git 可执行文件路径")
+        .setDesc("默认 git；若系统 PATH 未包含可填绝对路径（如 /usr/bin/git）")
+        .addText((t) =>
+          t
+            .setPlaceholder("git")
+            .setValue(this.plugin.settings.gitBinary || "git")
+            .onChange(async (v) => {
+              this.plugin.settings.gitBinary = v.trim() || "git";
+              this.plugin._gitService = undefined;
+              await this.plugin.saveSettings();
+            })
+        );
+      new Setting(containerEl)
+        .setName("Git 命令超时（毫秒）")
+        .setDesc("默认 30000（30 秒），大型仓库或网络较慢时可适当调大")
+        .addText((t) =>
+          t
+            .setPlaceholder("30000")
+            .setValue(String(this.plugin.settings.gitTimeoutMs || 30000))
+            .onChange(async (v) => {
+              const ms = Number.parseInt(v, 10);
+              this.plugin.settings.gitTimeoutMs = Number.isFinite(ms) && ms >= 3000 ? Math.min(300000, ms) : 30000;
+              this.plugin._gitService = undefined;
+              await this.plugin.saveSettings();
+            })
+        );
     }
 
     // ── 五、番茄钟 ──
@@ -466,6 +511,75 @@ class WorkbenchSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           })
         );
+      new Setting(containerEl)
+        .setName("长休时长（分钟）")
+        .setDesc("每完成一轮番茄循环后建议开启的长休息时长")
+        .addText((t) =>
+          t.setValue(String(this.plugin.settings.pomodoroLongBreakMinutes ?? 15)).onChange(async (v) => {
+            this.plugin.settings.pomodoroLongBreakMinutes = Math.max(1, Number.parseInt(v, 10) || 15);
+            await this.plugin.saveSettings();
+          })
+        );
+      new Setting(containerEl)
+        .setName("长休间隔（轮次）")
+        .setDesc("连续完成多少个专注番茄后推荐进入长休（默认 4 轮）")
+        .addText((t) =>
+          t.setValue(String(this.plugin.settings.pomodoroLongBreakInterval ?? 4)).onChange(async (v) => {
+            this.plugin.settings.pomodoroLongBreakInterval = Math.max(2, Number.parseInt(v, 10) || 4);
+            await this.plugin.saveSettings();
+          })
+        );
+      new Setting(containerEl)
+        .setName("每日番茄目标（个）")
+        .setDesc("用于状态栏、工作台与全屏番茄钟的每日圆点进度展示")
+        .addText((t) =>
+          t.setValue(String(this.plugin.settings.pomodoroDailyGoal ?? 8)).onChange(async (v) => {
+            this.plugin.settings.pomodoroDailyGoal = Math.max(1, Number.parseInt(v, 10) || 8);
+            await this.plugin.saveSettings();
+            this.plugin.updatePomodoroStatusBar();
+          })
+        );
+      new Setting(containerEl)
+        .setName("专注完成后自动开始休息")
+        .setDesc("倒计时归零后自动衔接短休或长休，无需手动点击")
+        .addToggle((t) =>
+          t.setValue(Boolean(this.plugin.settings.pomodoroAutoStartBreak)).onChange(async (v) => {
+            this.plugin.settings.pomodoroAutoStartBreak = v;
+            await this.plugin.saveSettings();
+          })
+        );
+      new Setting(containerEl)
+        .setName("休息结束后自动开始下一轮专注")
+        .addToggle((t) =>
+          t.setValue(Boolean(this.plugin.settings.pomodoroAutoStartWork)).onChange(async (v) => {
+            this.plugin.settings.pomodoroAutoStartWork = v;
+            await this.plugin.saveSettings();
+          })
+        );
+      new Setting(containerEl)
+        .setName("阶段完成提示音")
+        .setDesc("使用本地 Web Audio 合成柔和三和弦钟声，零外链依赖")
+        .addToggle((t) =>
+          t.setValue(this.plugin.settings.pomodoroSoundEnabled !== false).onChange(async (v) => {
+            this.plugin.settings.pomodoroSoundEnabled = v;
+            await this.plugin.saveSettings();
+          })
+        );
+      new Setting(containerEl)
+        .setName("全屏专注默认离线白噪音")
+        .setDesc("进入全屏沉浸番茄钟时自动播放的纯本地合成氛围音")
+        .addDropdown((d) =>
+          d
+            .addOption("off", "静音")
+            .addOption("rain", "雨声粉噪")
+            .addOption("brown", "深棕白噪")
+            .addOption("cafe", "低频氛围")
+            .setValue(this.plugin.settings.pomodoroAmbientSound || "off")
+            .onChange(async (v) => {
+              this.plugin.settings.pomodoroAmbientSound = v as "off" | "rain" | "brown" | "cafe";
+              await this.plugin.saveSettings();
+            })
+        );
     }
 
     // ── 六、AI 辅助 ──
@@ -489,6 +603,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
             this.display();
           });
         });
+      let aiBaseUrlInput: any = null;
       new Setting(containerEl)
         .setName("自定义本地端口")
         .setDesc("快速将本机服务端口设为 http://127.0.0.1:<端口>/v1（如 11434、8080、3000）")
@@ -503,6 +618,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
             } else {
               this.plugin.settings.aiBaseUrl = `http://127.0.0.1:${port}/v1`;
             }
+            aiBaseUrlInput?.setValue(this.plugin.settings.aiBaseUrl);
             await this.plugin.saveSettings();
           });
         })
@@ -520,15 +636,16 @@ class WorkbenchSettingTab extends PluginSettingTab {
       new Setting(containerEl)
         .setName("API Base URL")
         .setDesc("支持 OpenAI、DeepSeek、SiliconFlow 或本地 Ollama（如 http://localhost:11434/v1）")
-        .addText((t) =>
+        .addText((t) => {
+          aiBaseUrlInput = t;
           t
             .setPlaceholder("https://api.openai.com/v1")
             .setValue(this.plugin.settings.aiBaseUrl)
             .onChange(async (v) => {
               this.plugin.settings.aiBaseUrl = v.trim();
               await this.plugin.saveSettings();
-            })
-        );
+            });
+        });
       new Setting(containerEl)
         .setName("API Key")
         .setDesc("本地 Ollama 可留空；密钥仅保存在本地插件 data.json")
@@ -579,6 +696,19 @@ class WorkbenchSettingTab extends PluginSettingTab {
               await this.plugin.saveSettings();
             })
         );
+      new Setting(containerEl)
+        .setName("互动 HTML 题库导出目录")
+        .setDesc("一键导出离线可玩的单文件 HTML 题库存放目录（默认 exports/quiz）")
+        .addText((t) => {
+          new VaultPathSuggest(this.app, t.inputEl, "folder");
+          t
+            .setPlaceholder("exports/quiz")
+            .setValue(this.plugin.settings.quizExportFolder || "exports/quiz")
+            .onChange(async (v) => {
+              this.plugin.settings.quizExportFolder = v.trim() || "exports/quiz";
+              await this.plugin.saveSettings();
+            });
+        });
       new Setting(containerEl)
         .setName("重置答题记录")
         .addButton((b) =>
@@ -635,6 +765,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
           t.setPlaceholder("vault/任务.md").setValue(this.plugin.settings.tasksPath).onChange(async (v) => {
             this.plugin.settings.tasksPath = v.trim() || "vault/任务.md";
             await this.plugin.saveSettings();
+            this.plugin.refreshWorkbenchViews(true);
           });
         });
       new Setting(containerEl)
@@ -725,18 +856,54 @@ class WorkbenchSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           })
         );
+      let ragBaseUrlInput: any = null;
+      new Setting(containerEl)
+        .setName("RAG Base URL")
+        .setDesc("默认 https://api.siliconflow.cn；可填本地 Ollama/Xinference 或自定义代理地址")
+        .addText((t) => {
+          ragBaseUrlInput = t;
+          t
+            .setPlaceholder("https://api.siliconflow.cn")
+            .setValue(this.plugin.settings.ragBaseUrl || "https://api.siliconflow.cn")
+            .onChange(async (v) => {
+              this.plugin.settings.ragBaseUrl = v.trim() || "https://api.siliconflow.cn";
+              await this.plugin.saveSettings();
+            });
+        });
       new Setting(containerEl)
         .setName("RAG 本地服务端口（可选）")
-        .setDesc("若使用本地 Ollama (:11434) 或 Xinference (:9997)，填端口可自动更新 RAG Base URL")
+        .setDesc("若使用本地 Ollama (:11434) 或 Xinference (:9997)，填端口可自动更新上方 RAG Base URL")
         .addText((t) => {
           const m = String(this.plugin.settings.ragBaseUrl || "").match(/:(\d+)/);
           t.setPlaceholder("如 11434 / 9997").setValue(m ? m[1] : "").onChange(async (portStr) => {
             const port = portStr.replace(/\D/g, "");
             if (!port) return;
             this.plugin.settings.ragBaseUrl = `http://127.0.0.1:${port}`;
+            ragBaseUrlInput?.setValue(this.plugin.settings.ragBaseUrl);
             await this.plugin.saveSettings();
           });
-        });
+        })
+        .addButton((b) =>
+          b.setButtonText("恢复 SiliconFlow 默认").onClick(async () => {
+            this.plugin.settings.ragBaseUrl = "https://api.siliconflow.cn";
+            ragBaseUrlInput?.setValue(this.plugin.settings.ragBaseUrl);
+            await this.plugin.saveSettings();
+            new Notice("已恢复 RAG Base URL 为 https://api.siliconflow.cn");
+          })
+        );
+      new Setting(containerEl)
+        .setName("RAG 分块长度（字符）")
+        .setDesc("单块文本长度上限（默认 600，范围 200-2000）")
+        .addText((t) =>
+          t
+            .setPlaceholder("600")
+            .setValue(String(this.plugin.settings.ragChunkChars || 600))
+            .onChange(async (v) => {
+              const n = Number.parseInt(v, 10);
+              this.plugin.settings.ragChunkChars = Number.isFinite(n) ? Math.max(200, Math.min(2000, n)) : 600;
+              await this.plugin.saveSettings();
+            })
+        );
       new Setting(containerEl)
         .setName("索引管理")
         .addButton((b) => b.setButtonText("构建/更新索引").onClick(() => this.plugin.buildRagIndex()))
@@ -747,6 +914,7 @@ class WorkbenchSettingTab extends PluginSettingTab {
     // ── 十三、Jev/Clef 决策 ──
     if (this.plugin.isFeatureEnabled("decision")) {
       new Setting(containerEl).setName("Jev / Clef TypeSafe 决策").setHeading();
+      let decisionEndpointInput: any = null;
       new Setting(containerEl)
         .setName("决策网关端口")
         .setDesc("快捷修改本机 magpie 网关端口（默认 3425）")
@@ -756,17 +924,19 @@ class WorkbenchSettingTab extends PluginSettingTab {
             const port = portStr.replace(/\D/g, "");
             if (!port) return;
             this.plugin.settings.decisionEndpoint = `http://127.0.0.1:${port}/v1/systemone`;
+            decisionEndpointInput?.setValue(this.plugin.settings.decisionEndpoint);
             await this.plugin.saveSettings();
           });
         });
       new Setting(containerEl)
         .setName("网关端点")
-        .addText((t) =>
+        .addText((t) => {
+          decisionEndpointInput = t;
           t.setPlaceholder("http://127.0.0.1:3425/v1/systemone").setValue(this.plugin.settings.decisionEndpoint).onChange(async (v) => {
             this.plugin.settings.decisionEndpoint = v.trim();
             await this.plugin.saveSettings();
-          })
-        );
+          });
+        });
       new Setting(containerEl)
         .setName("模型")
         .setDesc("Jev：vercel-jev/typesafe-ai/jev · Clef（可读图）：vercel-jev/typesafe-ai/clef")
@@ -863,6 +1033,18 @@ class WorkbenchSettingTab extends PluginSettingTab {
             this.plugin.refreshWorkbenchViews();
           })
         );
+      new Setting(containerEl)
+        .setName("温度单位")
+        .addDropdown((d) => {
+          d.addOption("metric", "摄氏度 (°C)");
+          d.addOption("imperial", "华氏度 (°F)");
+          d.setValue(this.plugin.settings.weatherUnits || "metric");
+          d.onChange(async (v) => {
+            this.plugin.settings.weatherUnits = v;
+            await this.plugin.saveSettings();
+            this.plugin.refreshWorkbenchViews();
+          });
+        });
     }
 
     // ── 十四点五、文件浏览器整理（分栏/隐藏/分隔线）──
@@ -1170,10 +1352,22 @@ class WorkbenchSettingTab extends PluginSettingTab {
         .addDropdown((d) => {
           d.addOption("academic", "Academic（学术）");
           d.addOption("book", "Book（经典书籍）");
+          d.addOption("ieee", "IEEE（双栏论文）");
           d.addOption("minimal", "Minimal（极简）");
           d.setValue(this.plugin.settings.quartoDefaultTheme || "academic");
           d.onChange(async (v) => {
             this.plugin.settings.quartoDefaultTheme = v;
+            await this.plugin.saveSettings();
+          });
+        });
+      new Setting(containerEl)
+        .setName("默认纸张尺寸")
+        .addDropdown((d) => {
+          d.addOption("a4", "A4 (210 × 297 mm)");
+          d.addOption("letter", "US Letter (8.5 × 11 in)");
+          d.setValue(this.plugin.settings.quartoPaperSize || "a4");
+          d.onChange(async (v) => {
+            this.plugin.settings.quartoPaperSize = v;
             await this.plugin.saveSettings();
           });
         });

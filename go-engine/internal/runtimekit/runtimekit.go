@@ -185,5 +185,7 @@ func (c *BoundedLRU[K, V]) Clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.ll.Init()
-	clear(c.index)
+	for k := range c.index {
+		delete(c.index, k)
+	}
 }

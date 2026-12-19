@@ -226,11 +226,14 @@ export async function callGoMethod<T>(opts: {
 /** 订阅 Go Daemon 的 SSE 实时进度事件（返回关闭函数，视图卸载时自动断开） */
 export function subscribeGoEvents(
   settings: GoBridgeSettings,
-  onEvent: (evt: { type: string; ts: number; payload: unknown }) => void
+  onEvent: (evt: { type: string; ts: number; payload: unknown }) => void,
+  onError?: (err: Event) => void
 ): () => void {
   if (typeof EventSource === "undefined") return () => {};
   const base = String(settings.goDaemonUrl || "http://127.0.0.1:27124").replace(/\/+$/, "");
-  const es = new EventSource(`${base}/api/events`);
+  const token = String(settings.goDaemonToken || "").trim();
+  const url = token ? `${base}/api/events?token=${encodeURIComponent(token)}` : `${base}/api/events`;
+  const es = new EventSource(url);
   es.onmessage = (ev) => {
     try {
       onEvent(JSON.parse(ev.data));
@@ -238,5 +241,6 @@ export function subscribeGoEvents(
       /* ignore malformed frame */
     }
   };
+  if (onError) es.onerror = onError;
   return () => es.close();
 }

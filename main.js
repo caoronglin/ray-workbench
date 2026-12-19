@@ -199,6 +199,13 @@ var init_constants = __esm({
       // 番茄钟与专注统计
       pomodoroWorkMinutes: 25,
       pomodoroBreakMinutes: 5,
+      pomodoroLongBreakMinutes: 15,
+      pomodoroLongBreakInterval: 4,
+      pomodoroDailyGoal: 8,
+      pomodoroAutoStartBreak: false,
+      pomodoroAutoStartWork: false,
+      pomodoroSoundEnabled: true,
+      pomodoroAmbientSound: "off",
       pomodoroStats: {},
       // AI 辅助
       aiBaseUrl: "https://api.openai.com/v1",
@@ -210,6 +217,7 @@ var init_constants = __esm({
       quizShuffleQuestions: false,
       quizShuffleOptions: false,
       quizWrongExportPath: "notes/bio/\u751F\u4FE1\u5B66\u4E60/\u9519\u9898\u590D\u76D8.md",
+      quizExportFolder: "exports/quiz",
       quizStore: {
         version: 2,
         times: 0,
@@ -829,17 +837,20 @@ async function callGoMethod(opts) {
   inFlightRequests.set(opts.dedupeKey, p);
   return p;
 }
-function subscribeGoEvents(settings, onEvent) {
+function subscribeGoEvents(settings, onEvent, onError) {
   if (typeof EventSource === "undefined") return () => {
   };
   const base = String(settings.goDaemonUrl || "http://127.0.0.1:27124").replace(/\/+$/, "");
-  const es = new EventSource(`${base}/api/events`);
+  const token = String(settings.goDaemonToken || "").trim();
+  const url = token ? `${base}/api/events?token=${encodeURIComponent(token)}` : `${base}/api/events`;
+  const es = new EventSource(url);
   es.onmessage = (ev) => {
     try {
       onEvent(JSON.parse(ev.data));
     } catch {
     }
   };
+  if (onError) es.onerror = onError;
   return () => es.close();
 }
 var wasmInitPromise, daemonCircuitOpenUntil, DAEMON_COOLDOWN_MS, inFlightRequests;
@@ -4375,7 +4386,7 @@ var init_exportModal = __esm({
         this.titleOverride = "";
         this.authorOverride = "";
         this.busy = false;
-        const activeFile = app.workspace.getActiveFile();
+        const activeFile = app.workspace.getActiveFile() || plugin._lastActiveFile || null;
         if (initialMode === "book") {
           this.sourcePath = activeFile && activeFile.parent ? activeFile.parent.path : s.projectFolder || "notes";
         } else {
@@ -4394,14 +4405,14 @@ var init_exportModal = __esm({
           d.onChange((v) => {
             this.mode = v;
             if (this.mode === "book") {
-              const f = this.app.workspace.getActiveFile();
+              const f = this.app.workspace.getActiveFile() || this.plugin._lastActiveFile || null;
               if (f && f.parent && this.sourcePath.endsWith(".md")) {
                 this.sourcePath = f.parent.path;
               }
               this.theme = "book";
               this.numberSections = true;
             } else {
-              const f = this.app.workspace.getActiveFile();
+              const f = this.app.workspace.getActiveFile() || this.plugin._lastActiveFile || null;
               if (f) this.sourcePath = f.path;
             }
             this.onOpen();
@@ -6131,7 +6142,7 @@ var init_settings = __esm({
       display() {
         const { containerEl } = this;
         containerEl.empty();
-        const ver = this.plugin.manifest?.version || "4.5.0";
+        const ver = this.plugin.manifest?.version || "4.8.0";
         containerEl.createEl("h2", { text: `Obsidian Workbench v${ver}` });
         const searchWrap = containerEl.createDiv({ cls: "owb-settings-search" });
         const searchInput = searchWrap.createEl("input", {
@@ -6279,6 +6290,7 @@ var init_settings = __esm({
             t.setPlaceholder("vault/\u65E5\u8BB0").setValue(this.plugin.settings.dailyFolder).onChange(async (v) => {
               this.plugin.settings.dailyFolder = v.trim();
               await this.plugin.saveSettings();
+              this.plugin.refreshWorkbenchViews(true);
             });
           });
           new import_obsidian18.Setting(containerEl).setName("\u9879\u76EE\u4EFB\u52A1\u626B\u63CF\u76EE\u5F55").setDesc("\u7559\u7A7A\u626B\u63CF\u5168\u5E93\uFF1B\u586B\u5B50\u76EE\u5F55\uFF08\u5982 vault/\u9879\u76EE\uFF09\u4EC5\u626B\u63CF\u8BE5\u9879\u76EE\u76EE\u5F55").addText((t) => {
@@ -6286,6 +6298,7 @@ var init_settings = __esm({
             t.setPlaceholder("vault/\u9879\u76EE").setValue(this.plugin.settings.projectFolder).onChange(async (v) => {
               this.plugin.settings.projectFolder = v.trim();
               await this.plugin.saveSettings();
+              this.plugin.refreshWorkbenchViews(true);
             });
           });
           new import_obsidian18.Setting(containerEl).setName("\u5916\u89C2\uFF1A\u6BCF\u65E5\u58C1\u7EB8\u4E0E\u6BDB\u73BB\u7483").setHeading();
@@ -6337,6 +6350,7 @@ var init_settings = __esm({
               this.plugin.settings.glassEffect = v;
               await this.plugin.saveSettings();
               this.plugin.refreshWorkbenchViews();
+              this.display();
             })
           );
           if (this.plugin.settings.glassEffect !== false) {
@@ -6407,6 +6421,15 @@ var init_settings = __esm({
             (t) => t.setValue(this.plugin.settings.onlyDueTasks).onChange(async (v) => {
               this.plugin.settings.onlyDueTasks = v;
               await this.plugin.saveSettings();
+              this.plugin.refreshWorkbenchViews(true);
+            })
+          );
+          new import_obsidian18.Setting(containerEl).setName("\u6C89\u7761\u7B14\u8BB0\u5224\u5B9A\u5929\u6570").setDesc("\u8D85\u8FC7\u8BE5\u5929\u6570\u672A\u4FEE\u6539\u7684\u7B14\u8BB0\u5C06\u8BA1\u5165\u5DE5\u4F5C\u53F0\u300C\u6C89\u7761\u7B14\u8BB0\u300D\u4E0E\u300C\u6D1E\u5BDF\u955C\u300D\uFF08\u9ED8\u8BA4 30 \u5929\uFF09").addText(
+            (t) => t.setPlaceholder("30").setValue(String(this.plugin.settings.forgottenDays ?? 30)).onChange(async (v) => {
+              const n = Number.parseInt(v, 10);
+              this.plugin.settings.forgottenDays = Number.isFinite(n) && n >= 1 ? Math.min(3650, n) : 30;
+              await this.plugin.saveSettings();
+              this.plugin.refreshWorkbenchViews(true);
             })
           );
         }
@@ -6447,6 +6470,21 @@ var init_settings = __esm({
               await this.plugin.saveSettings();
             })
           );
+          new import_obsidian18.Setting(containerEl).setName("Git \u53EF\u6267\u884C\u6587\u4EF6\u8DEF\u5F84").setDesc("\u9ED8\u8BA4 git\uFF1B\u82E5\u7CFB\u7EDF PATH \u672A\u5305\u542B\u53EF\u586B\u7EDD\u5BF9\u8DEF\u5F84\uFF08\u5982 /usr/bin/git\uFF09").addText(
+            (t) => t.setPlaceholder("git").setValue(this.plugin.settings.gitBinary || "git").onChange(async (v) => {
+              this.plugin.settings.gitBinary = v.trim() || "git";
+              this.plugin._gitService = void 0;
+              await this.plugin.saveSettings();
+            })
+          );
+          new import_obsidian18.Setting(containerEl).setName("Git \u547D\u4EE4\u8D85\u65F6\uFF08\u6BEB\u79D2\uFF09").setDesc("\u9ED8\u8BA4 30000\uFF0830 \u79D2\uFF09\uFF0C\u5927\u578B\u4ED3\u5E93\u6216\u7F51\u7EDC\u8F83\u6162\u65F6\u53EF\u9002\u5F53\u8C03\u5927").addText(
+            (t) => t.setPlaceholder("30000").setValue(String(this.plugin.settings.gitTimeoutMs || 3e4)).onChange(async (v) => {
+              const ms = Number.parseInt(v, 10);
+              this.plugin.settings.gitTimeoutMs = Number.isFinite(ms) && ms >= 3e3 ? Math.min(3e5, ms) : 3e4;
+              this.plugin._gitService = void 0;
+              await this.plugin.saveSettings();
+            })
+          );
         }
         if (this.plugin.isFeatureEnabled("pomodoro")) {
           new import_obsidian18.Setting(containerEl).setName("\u756A\u8304\u949F\u914D\u7F6E").setHeading();
@@ -6463,6 +6501,49 @@ var init_settings = __esm({
           new import_obsidian18.Setting(containerEl).setName("\u77ED\u4F11\u65F6\u957F\uFF08\u5206\u949F\uFF09").addText(
             (t) => t.setValue(String(this.plugin.settings.pomodoroBreakMinutes)).onChange(async (v) => {
               this.plugin.settings.pomodoroBreakMinutes = Math.max(1, Number.parseInt(v, 10) || 5);
+              await this.plugin.saveSettings();
+            })
+          );
+          new import_obsidian18.Setting(containerEl).setName("\u957F\u4F11\u65F6\u957F\uFF08\u5206\u949F\uFF09").setDesc("\u6BCF\u5B8C\u6210\u4E00\u8F6E\u756A\u8304\u5FAA\u73AF\u540E\u5EFA\u8BAE\u5F00\u542F\u7684\u957F\u4F11\u606F\u65F6\u957F").addText(
+            (t) => t.setValue(String(this.plugin.settings.pomodoroLongBreakMinutes ?? 15)).onChange(async (v) => {
+              this.plugin.settings.pomodoroLongBreakMinutes = Math.max(1, Number.parseInt(v, 10) || 15);
+              await this.plugin.saveSettings();
+            })
+          );
+          new import_obsidian18.Setting(containerEl).setName("\u957F\u4F11\u95F4\u9694\uFF08\u8F6E\u6B21\uFF09").setDesc("\u8FDE\u7EED\u5B8C\u6210\u591A\u5C11\u4E2A\u4E13\u6CE8\u756A\u8304\u540E\u63A8\u8350\u8FDB\u5165\u957F\u4F11\uFF08\u9ED8\u8BA4 4 \u8F6E\uFF09").addText(
+            (t) => t.setValue(String(this.plugin.settings.pomodoroLongBreakInterval ?? 4)).onChange(async (v) => {
+              this.plugin.settings.pomodoroLongBreakInterval = Math.max(2, Number.parseInt(v, 10) || 4);
+              await this.plugin.saveSettings();
+            })
+          );
+          new import_obsidian18.Setting(containerEl).setName("\u6BCF\u65E5\u756A\u8304\u76EE\u6807\uFF08\u4E2A\uFF09").setDesc("\u7528\u4E8E\u72B6\u6001\u680F\u3001\u5DE5\u4F5C\u53F0\u4E0E\u5168\u5C4F\u756A\u8304\u949F\u7684\u6BCF\u65E5\u5706\u70B9\u8FDB\u5EA6\u5C55\u793A").addText(
+            (t) => t.setValue(String(this.plugin.settings.pomodoroDailyGoal ?? 8)).onChange(async (v) => {
+              this.plugin.settings.pomodoroDailyGoal = Math.max(1, Number.parseInt(v, 10) || 8);
+              await this.plugin.saveSettings();
+              this.plugin.updatePomodoroStatusBar();
+            })
+          );
+          new import_obsidian18.Setting(containerEl).setName("\u4E13\u6CE8\u5B8C\u6210\u540E\u81EA\u52A8\u5F00\u59CB\u4F11\u606F").setDesc("\u5012\u8BA1\u65F6\u5F52\u96F6\u540E\u81EA\u52A8\u8854\u63A5\u77ED\u4F11\u6216\u957F\u4F11\uFF0C\u65E0\u9700\u624B\u52A8\u70B9\u51FB").addToggle(
+            (t) => t.setValue(Boolean(this.plugin.settings.pomodoroAutoStartBreak)).onChange(async (v) => {
+              this.plugin.settings.pomodoroAutoStartBreak = v;
+              await this.plugin.saveSettings();
+            })
+          );
+          new import_obsidian18.Setting(containerEl).setName("\u4F11\u606F\u7ED3\u675F\u540E\u81EA\u52A8\u5F00\u59CB\u4E0B\u4E00\u8F6E\u4E13\u6CE8").addToggle(
+            (t) => t.setValue(Boolean(this.plugin.settings.pomodoroAutoStartWork)).onChange(async (v) => {
+              this.plugin.settings.pomodoroAutoStartWork = v;
+              await this.plugin.saveSettings();
+            })
+          );
+          new import_obsidian18.Setting(containerEl).setName("\u9636\u6BB5\u5B8C\u6210\u63D0\u793A\u97F3").setDesc("\u4F7F\u7528\u672C\u5730 Web Audio \u5408\u6210\u67D4\u548C\u4E09\u548C\u5F26\u949F\u58F0\uFF0C\u96F6\u5916\u94FE\u4F9D\u8D56").addToggle(
+            (t) => t.setValue(this.plugin.settings.pomodoroSoundEnabled !== false).onChange(async (v) => {
+              this.plugin.settings.pomodoroSoundEnabled = v;
+              await this.plugin.saveSettings();
+            })
+          );
+          new import_obsidian18.Setting(containerEl).setName("\u5168\u5C4F\u4E13\u6CE8\u9ED8\u8BA4\u79BB\u7EBF\u767D\u566A\u97F3").setDesc("\u8FDB\u5165\u5168\u5C4F\u6C89\u6D78\u756A\u8304\u949F\u65F6\u81EA\u52A8\u64AD\u653E\u7684\u7EAF\u672C\u5730\u5408\u6210\u6C1B\u56F4\u97F3").addDropdown(
+            (d) => d.addOption("off", "\u9759\u97F3").addOption("rain", "\u96E8\u58F0\u7C89\u566A").addOption("brown", "\u6DF1\u68D5\u767D\u566A").addOption("cafe", "\u4F4E\u9891\u6C1B\u56F4").setValue(this.plugin.settings.pomodoroAmbientSound || "off").onChange(async (v) => {
+              this.plugin.settings.pomodoroAmbientSound = v;
               await this.plugin.saveSettings();
             })
           );
@@ -6484,6 +6565,7 @@ var init_settings = __esm({
               this.display();
             });
           });
+          let aiBaseUrlInput = null;
           new import_obsidian18.Setting(containerEl).setName("\u81EA\u5B9A\u4E49\u672C\u5730\u7AEF\u53E3").setDesc("\u5FEB\u901F\u5C06\u672C\u673A\u670D\u52A1\u7AEF\u53E3\u8BBE\u4E3A http://127.0.0.1:<\u7AEF\u53E3>/v1\uFF08\u5982 11434\u30018080\u30013000\uFF09").addText((t) => {
             const m = String(this.plugin.settings.aiBaseUrl || "").match(/:(\d+)/);
             t.setPlaceholder("11434").setValue(m ? m[1] : "").onChange(async (portStr) => {
@@ -6495,6 +6577,7 @@ var init_settings = __esm({
               } else {
                 this.plugin.settings.aiBaseUrl = `http://127.0.0.1:${port}/v1`;
               }
+              aiBaseUrlInput?.setValue(this.plugin.settings.aiBaseUrl);
               await this.plugin.saveSettings();
             });
           }).addButton(
@@ -6508,12 +6591,13 @@ var init_settings = __esm({
               }
             })
           );
-          new import_obsidian18.Setting(containerEl).setName("API Base URL").setDesc("\u652F\u6301 OpenAI\u3001DeepSeek\u3001SiliconFlow \u6216\u672C\u5730 Ollama\uFF08\u5982 http://localhost:11434/v1\uFF09").addText(
-            (t) => t.setPlaceholder("https://api.openai.com/v1").setValue(this.plugin.settings.aiBaseUrl).onChange(async (v) => {
+          new import_obsidian18.Setting(containerEl).setName("API Base URL").setDesc("\u652F\u6301 OpenAI\u3001DeepSeek\u3001SiliconFlow \u6216\u672C\u5730 Ollama\uFF08\u5982 http://localhost:11434/v1\uFF09").addText((t) => {
+            aiBaseUrlInput = t;
+            t.setPlaceholder("https://api.openai.com/v1").setValue(this.plugin.settings.aiBaseUrl).onChange(async (v) => {
               this.plugin.settings.aiBaseUrl = v.trim();
               await this.plugin.saveSettings();
-            })
-          );
+            });
+          });
           new import_obsidian18.Setting(containerEl).setName("API Key").setDesc("\u672C\u5730 Ollama \u53EF\u7559\u7A7A\uFF1B\u5BC6\u94A5\u4EC5\u4FDD\u5B58\u5728\u672C\u5730\u63D2\u4EF6 data.json").addText((t) => {
             t.inputEl.type = "password";
             t.setPlaceholder("sk-...").setValue(this.plugin.settings.aiApiKey).onChange(async (v) => {
@@ -6548,6 +6632,13 @@ var init_settings = __esm({
               await this.plugin.saveSettings();
             })
           );
+          new import_obsidian18.Setting(containerEl).setName("\u4E92\u52A8 HTML \u9898\u5E93\u5BFC\u51FA\u76EE\u5F55").setDesc("\u4E00\u952E\u5BFC\u51FA\u79BB\u7EBF\u53EF\u73A9\u7684\u5355\u6587\u4EF6 HTML \u9898\u5E93\u5B58\u653E\u76EE\u5F55\uFF08\u9ED8\u8BA4 exports/quiz\uFF09").addText((t) => {
+            new VaultPathSuggest(this.app, t.inputEl, "folder");
+            t.setPlaceholder("exports/quiz").setValue(this.plugin.settings.quizExportFolder || "exports/quiz").onChange(async (v) => {
+              this.plugin.settings.quizExportFolder = v.trim() || "exports/quiz";
+              await this.plugin.saveSettings();
+            });
+          });
           new import_obsidian18.Setting(containerEl).setName("\u91CD\u7F6E\u7B54\u9898\u8BB0\u5F55").addButton(
             (b) => b.setWarning().setButtonText("\u6E05\u7A7A\u8BB0\u5F55").onClick(async () => {
               this.plugin.settings.quizStore = {
@@ -6586,6 +6677,7 @@ var init_settings = __esm({
             t.setPlaceholder("vault/\u4EFB\u52A1.md").setValue(this.plugin.settings.tasksPath).onChange(async (v) => {
               this.plugin.settings.tasksPath = v.trim() || "vault/\u4EFB\u52A1.md";
               await this.plugin.saveSettings();
+              this.plugin.refreshWorkbenchViews(true);
             });
           });
           new import_obsidian18.Setting(containerEl).setName("\u6253\u5F00\u4EFB\u52A1\u4E2D\u5FC3").addButton((b) => b.setButtonText("\u67E5\u770B\u5168\u5E93\u5F85\u529E").onClick(() => this.plugin.openTaskCenter()));
@@ -6643,34 +6735,60 @@ var init_settings = __esm({
               await this.plugin.saveSettings();
             })
           );
-          new import_obsidian18.Setting(containerEl).setName("RAG \u672C\u5730\u670D\u52A1\u7AEF\u53E3\uFF08\u53EF\u9009\uFF09").setDesc("\u82E5\u4F7F\u7528\u672C\u5730 Ollama (:11434) \u6216 Xinference (:9997)\uFF0C\u586B\u7AEF\u53E3\u53EF\u81EA\u52A8\u66F4\u65B0 RAG Base URL").addText((t) => {
+          let ragBaseUrlInput = null;
+          new import_obsidian18.Setting(containerEl).setName("RAG Base URL").setDesc("\u9ED8\u8BA4 https://api.siliconflow.cn\uFF1B\u53EF\u586B\u672C\u5730 Ollama/Xinference \u6216\u81EA\u5B9A\u4E49\u4EE3\u7406\u5730\u5740").addText((t) => {
+            ragBaseUrlInput = t;
+            t.setPlaceholder("https://api.siliconflow.cn").setValue(this.plugin.settings.ragBaseUrl || "https://api.siliconflow.cn").onChange(async (v) => {
+              this.plugin.settings.ragBaseUrl = v.trim() || "https://api.siliconflow.cn";
+              await this.plugin.saveSettings();
+            });
+          });
+          new import_obsidian18.Setting(containerEl).setName("RAG \u672C\u5730\u670D\u52A1\u7AEF\u53E3\uFF08\u53EF\u9009\uFF09").setDesc("\u82E5\u4F7F\u7528\u672C\u5730 Ollama (:11434) \u6216 Xinference (:9997)\uFF0C\u586B\u7AEF\u53E3\u53EF\u81EA\u52A8\u66F4\u65B0\u4E0A\u65B9 RAG Base URL").addText((t) => {
             const m = String(this.plugin.settings.ragBaseUrl || "").match(/:(\d+)/);
             t.setPlaceholder("\u5982 11434 / 9997").setValue(m ? m[1] : "").onChange(async (portStr) => {
               const port = portStr.replace(/\D/g, "");
               if (!port) return;
               this.plugin.settings.ragBaseUrl = `http://127.0.0.1:${port}`;
+              ragBaseUrlInput?.setValue(this.plugin.settings.ragBaseUrl);
               await this.plugin.saveSettings();
             });
-          });
+          }).addButton(
+            (b) => b.setButtonText("\u6062\u590D SiliconFlow \u9ED8\u8BA4").onClick(async () => {
+              this.plugin.settings.ragBaseUrl = "https://api.siliconflow.cn";
+              ragBaseUrlInput?.setValue(this.plugin.settings.ragBaseUrl);
+              await this.plugin.saveSettings();
+              new import_obsidian18.Notice("\u5DF2\u6062\u590D RAG Base URL \u4E3A https://api.siliconflow.cn");
+            })
+          );
+          new import_obsidian18.Setting(containerEl).setName("RAG \u5206\u5757\u957F\u5EA6\uFF08\u5B57\u7B26\uFF09").setDesc("\u5355\u5757\u6587\u672C\u957F\u5EA6\u4E0A\u9650\uFF08\u9ED8\u8BA4 600\uFF0C\u8303\u56F4 200-2000\uFF09").addText(
+            (t) => t.setPlaceholder("600").setValue(String(this.plugin.settings.ragChunkChars || 600)).onChange(async (v) => {
+              const n = Number.parseInt(v, 10);
+              this.plugin.settings.ragChunkChars = Number.isFinite(n) ? Math.max(200, Math.min(2e3, n)) : 600;
+              await this.plugin.saveSettings();
+            })
+          );
           new import_obsidian18.Setting(containerEl).setName("\u7D22\u5F15\u7BA1\u7406").addButton((b) => b.setButtonText("\u6784\u5EFA/\u66F4\u65B0\u7D22\u5F15").onClick(() => this.plugin.buildRagIndex())).addButton((b) => b.setButtonText("\u6253\u5F00\u5DE5\u4F5C\u53F0\u5361\u7247").onClick(() => this.plugin.activateWorkbenchView())).addButton((b) => b.setButtonText("\u751F\u6210\u77E5\u8BC6\u56FE\u8C31").onClick(() => this.plugin.buildGraphNote()));
         }
         if (this.plugin.isFeatureEnabled("decision")) {
           new import_obsidian18.Setting(containerEl).setName("Jev / Clef TypeSafe \u51B3\u7B56").setHeading();
+          let decisionEndpointInput = null;
           new import_obsidian18.Setting(containerEl).setName("\u51B3\u7B56\u7F51\u5173\u7AEF\u53E3").setDesc("\u5FEB\u6377\u4FEE\u6539\u672C\u673A magpie \u7F51\u5173\u7AEF\u53E3\uFF08\u9ED8\u8BA4 3425\uFF09").addText((t) => {
             const m = String(this.plugin.settings.decisionEndpoint || "").match(/:(\d+)/);
             t.setPlaceholder("3425").setValue(m ? m[1] : "3425").onChange(async (portStr) => {
               const port = portStr.replace(/\D/g, "");
               if (!port) return;
               this.plugin.settings.decisionEndpoint = `http://127.0.0.1:${port}/v1/systemone`;
+              decisionEndpointInput?.setValue(this.plugin.settings.decisionEndpoint);
               await this.plugin.saveSettings();
             });
           });
-          new import_obsidian18.Setting(containerEl).setName("\u7F51\u5173\u7AEF\u70B9").addText(
-            (t) => t.setPlaceholder("http://127.0.0.1:3425/v1/systemone").setValue(this.plugin.settings.decisionEndpoint).onChange(async (v) => {
+          new import_obsidian18.Setting(containerEl).setName("\u7F51\u5173\u7AEF\u70B9").addText((t) => {
+            decisionEndpointInput = t;
+            t.setPlaceholder("http://127.0.0.1:3425/v1/systemone").setValue(this.plugin.settings.decisionEndpoint).onChange(async (v) => {
               this.plugin.settings.decisionEndpoint = v.trim();
               await this.plugin.saveSettings();
-            })
-          );
+            });
+          });
           new import_obsidian18.Setting(containerEl).setName("\u6A21\u578B").setDesc("Jev\uFF1Avercel-jev/typesafe-ai/jev \xB7 Clef\uFF08\u53EF\u8BFB\u56FE\uFF09\uFF1Avercel-jev/typesafe-ai/clef").addText(
             (t) => t.setValue(this.plugin.settings.decisionModel).onChange(async (v) => {
               this.plugin.settings.decisionModel = v.trim() || "vercel-jev/typesafe-ai/jev";
@@ -6733,6 +6851,16 @@ var init_settings = __esm({
               this.plugin.refreshWorkbenchViews();
             })
           );
+          new import_obsidian18.Setting(containerEl).setName("\u6E29\u5EA6\u5355\u4F4D").addDropdown((d) => {
+            d.addOption("metric", "\u6444\u6C0F\u5EA6 (\xB0C)");
+            d.addOption("imperial", "\u534E\u6C0F\u5EA6 (\xB0F)");
+            d.setValue(this.plugin.settings.weatherUnits || "metric");
+            d.onChange(async (v) => {
+              this.plugin.settings.weatherUnits = v;
+              await this.plugin.saveSettings();
+              this.plugin.refreshWorkbenchViews();
+            });
+          });
         }
         new import_obsidian18.Setting(containerEl).setName("\u6587\u4EF6\u6D4F\u89C8\u5668\u6574\u7406").setHeading();
         containerEl.createDiv({
@@ -6951,10 +7079,20 @@ var init_settings = __esm({
           new import_obsidian18.Setting(containerEl).setName("\u9ED8\u8BA4\u6392\u7248\u4E3B\u9898").addDropdown((d) => {
             d.addOption("academic", "Academic\uFF08\u5B66\u672F\uFF09");
             d.addOption("book", "Book\uFF08\u7ECF\u5178\u4E66\u7C4D\uFF09");
+            d.addOption("ieee", "IEEE\uFF08\u53CC\u680F\u8BBA\u6587\uFF09");
             d.addOption("minimal", "Minimal\uFF08\u6781\u7B80\uFF09");
             d.setValue(this.plugin.settings.quartoDefaultTheme || "academic");
             d.onChange(async (v) => {
               this.plugin.settings.quartoDefaultTheme = v;
+              await this.plugin.saveSettings();
+            });
+          });
+          new import_obsidian18.Setting(containerEl).setName("\u9ED8\u8BA4\u7EB8\u5F20\u5C3A\u5BF8").addDropdown((d) => {
+            d.addOption("a4", "A4 (210 \xD7 297 mm)");
+            d.addOption("letter", "US Letter (8.5 \xD7 11 in)");
+            d.setValue(this.plugin.settings.quartoPaperSize || "a4");
+            d.onChange(async (v) => {
+              this.plugin.settings.quartoPaperSize = v;
               await this.plugin.saveSettings();
             });
           });
@@ -7387,24 +7525,65 @@ var init_pomodoroService = __esm({
       phase;
       running;
       remainingSeconds;
+      sessionTotalSeconds;
+      currentTask;
+      completedWorkCycles;
+      lastCompletedMinutes;
+      lastCompletedTask;
       constructor(getSettings, onComplete = null) {
         this.getSettings = getSettings;
         this.onComplete = onComplete;
         this.phase = "idle";
         this.running = false;
-        this.remainingSeconds = 25 * 60;
+        const defaultMins = Math.max(1, Number(this.getSettings().pomodoroWorkMinutes) || 25);
+        this.remainingSeconds = defaultMins * 60;
+        this.sessionTotalSeconds = defaultMins * 60;
+        this.currentTask = "";
+        this.completedWorkCycles = 0;
+        this.lastCompletedMinutes = defaultMins;
+        this.lastCompletedTask = "";
       }
-      startWork() {
-        const mins = Math.max(1, Number(this.getSettings().pomodoroWorkMinutes) || 25);
+      getWorkMinutes(customMinutes) {
+        if (typeof customMinutes === "number" && Number.isFinite(customMinutes) && customMinutes >= 1) {
+          return Math.round(customMinutes);
+        }
+        return Math.max(1, Number(this.getSettings().pomodoroWorkMinutes) || 25);
+      }
+      getBreakMinutes(isLong = false) {
+        if (isLong) {
+          return Math.max(1, Number(this.getSettings().pomodoroLongBreakMinutes) || 15);
+        }
+        return Math.max(1, Number(this.getSettings().pomodoroBreakMinutes) || 5);
+      }
+      getLongBreakInterval() {
+        return Math.max(2, Number(this.getSettings().pomodoroLongBreakInterval) || 4);
+      }
+      setTask(task) {
+        this.currentTask = String(task || "").trim().slice(0, 80);
+      }
+      startWork(customMinutes) {
+        const mins = this.getWorkMinutes(customMinutes);
         this.phase = "work";
-        this.remainingSeconds = mins * 60;
+        this.sessionTotalSeconds = mins * 60;
+        this.remainingSeconds = this.sessionTotalSeconds;
         this.running = true;
       }
-      startBreak() {
-        const mins = Math.max(1, Number(this.getSettings().pomodoroBreakMinutes) || 5);
-        this.phase = "break";
-        this.remainingSeconds = mins * 60;
+      startBreak(isLong = false) {
+        const mins = this.getBreakMinutes(isLong);
+        this.phase = isLong ? "longBreak" : "break";
+        this.sessionTotalSeconds = mins * 60;
+        this.remainingSeconds = this.sessionTotalSeconds;
         this.running = true;
+      }
+      startLongBreak() {
+        this.startBreak(true);
+      }
+      shouldTakeLongBreak() {
+        const interval = this.getLongBreakInterval();
+        return this.completedWorkCycles > 0 && this.completedWorkCycles % interval === 0;
+      }
+      startRecommendedBreak() {
+        this.startBreak(this.shouldTakeLongBreak());
       }
       togglePause() {
         if (this.phase === "idle") {
@@ -7413,11 +7592,34 @@ var init_pomodoroService = __esm({
         }
         this.running = !this.running;
       }
+      /**
+       * 延长当前阶段时长（默认 +5 分钟），同时更新总时长以保持进度环准确。
+       */
+      extendMinutes(deltaMinutes = 5) {
+        if (this.phase === "idle") return false;
+        const addSec = Math.max(1, Math.round(deltaMinutes)) * 60;
+        this.remainingSeconds += addSec;
+        this.sessionTotalSeconds += addSec;
+        return true;
+      }
+      /**
+       * 跳过当前未完成阶段（不记录未完成的专注番茄数）。
+       */
+      skipPhase() {
+        const prev = this.phase;
+        if (prev === "idle") return;
+        if (prev === "work") {
+          this.startRecommendedBreak();
+          return;
+        }
+        this.reset();
+      }
       reset() {
         this.phase = "idle";
         this.running = false;
-        const mins = Math.max(1, Number(this.getSettings().pomodoroWorkMinutes) || 25);
-        this.remainingSeconds = mins * 60;
+        const mins = this.getWorkMinutes();
+        this.sessionTotalSeconds = mins * 60;
+        this.remainingSeconds = this.sessionTotalSeconds;
       }
       /**
        * 每秒推进一次；倒计时归零时自动记录当日专注数据并触发回调。
@@ -7429,9 +7631,9 @@ var init_pomodoroService = __esm({
         const finishedPhase = this.phase;
         this.running = false;
         this.phase = "idle";
+        const settings = this.getSettings();
         if (finishedPhase === "work") {
-          const settings = this.getSettings();
-          const mins = Math.max(1, Number(settings.pomodoroWorkMinutes) || 25);
+          const actualMins = Math.max(1, Math.round(this.sessionTotalSeconds / 60));
           const key = formatDate(now, "YYYY-MM-DD");
           if (!settings.pomodoroStats || typeof settings.pomodoroStats !== "object") {
             settings.pomodoroStats = {};
@@ -7440,13 +7642,27 @@ var init_pomodoroService = __esm({
           rec.sessions = rec.sessions ?? 0;
           rec.minutes = rec.minutes ?? 0;
           rec.sessions += 1;
-          rec.minutes += mins;
+          rec.minutes += actualMins;
           settings.pomodoroStats[key] = rec;
+          this.completedWorkCycles += 1;
+          this.lastCompletedMinutes = actualMins;
+          this.lastCompletedTask = this.currentTask;
         }
         if (typeof this.onComplete === "function") {
           this.onComplete(finishedPhase);
         }
+        if (finishedPhase === "work" && settings.pomodoroAutoStartBreak) {
+          this.startRecommendedBreak();
+        } else if ((finishedPhase === "break" || finishedPhase === "longBreak") && settings.pomodoroAutoStartWork) {
+          this.startWork();
+        }
         return true;
+      }
+      getProgress() {
+        if (this.phase === "idle") return 0;
+        const total = Math.max(1, this.sessionTotalSeconds);
+        const left = Math.max(0, this.remainingSeconds);
+        return Math.max(0, Math.min(1, 1 - left / total));
       }
       getTodayStats(now = /* @__PURE__ */ new Date()) {
         const settings = this.getSettings();
@@ -7454,18 +7670,431 @@ var init_pomodoroService = __esm({
         const rec = settings.pomodoroStats && settings.pomodoroStats[key] || { sessions: 0, minutes: 0 };
         return { date: key, sessions: rec.sessions || 0, minutes: rec.minutes || 0 };
       }
+      getCycleInfo(now = /* @__PURE__ */ new Date()) {
+        const settings = this.getSettings();
+        const interval = this.getLongBreakInterval();
+        const dailyGoal = Math.max(1, Number(settings.pomodoroDailyGoal) || 8);
+        const today = this.getTodayStats(now);
+        const mod = this.completedWorkCycles % interval;
+        const currentRound = this.phase === "work" ? mod + 1 : mod === 0 && this.completedWorkCycles > 0 ? interval : mod + 1;
+        return {
+          currentRound,
+          interval,
+          dailyGoal,
+          todaySessions: today.sessions,
+          todayMinutes: today.minutes,
+          goalProgress: Math.min(1, today.sessions / dailyGoal)
+        };
+      }
+      getWeeklySummary(now = /* @__PURE__ */ new Date()) {
+        const stats = this.getSettings().pomodoroStats || {};
+        let totalSessions = 0;
+        let totalMinutes = 0;
+        let activeDays = 0;
+        for (let i = 0; i < 7; i++) {
+          const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+          const rec = stats[formatDate(d, "YYYY-MM-DD")];
+          if (rec && (rec.sessions || 0) > 0) {
+            totalSessions += rec.sessions || 0;
+            totalMinutes += rec.minutes || 0;
+            activeDays += 1;
+          }
+        }
+        let streak = 0;
+        for (let i = 0; i < 365; i++) {
+          const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+          const rec = stats[formatDate(d, "YYYY-MM-DD")];
+          if (rec && (rec.sessions || 0) > 0) {
+            streak += 1;
+          } else if (i > 0) {
+            break;
+          }
+        }
+        return { totalSessions, totalMinutes, activeDays, streak };
+      }
       formatRemaining() {
         const s = Math.max(0, this.remainingSeconds);
         return `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
       }
+      getPhaseLabel() {
+        if (this.phase === "idle") return "\u51C6\u5907\u4E13\u6CE8";
+        if (this.phase === "work") return this.running ? "\u4E13\u6CE8\u4E2D" : "\u4E13\u6CE8\u5DF2\u6682\u505C";
+        if (this.phase === "longBreak") return this.running ? "\u957F\u4F11\u4E2D" : "\u957F\u4F11\u6682\u505C";
+        return this.running ? "\u77ED\u4F11\u4E2D" : "\u77ED\u4F11\u6682\u505C";
+      }
       getStatusBarText() {
         if (this.phase === "idle") {
           const today = this.getTodayStats();
-          return `\u{1F345} ${today.sessions}`;
+          const goal = Math.max(0, Number(this.getSettings().pomodoroDailyGoal) || 0);
+          return goal > 0 ? `\u{1F345} ${today.sessions}/${goal}` : `\u{1F345} ${today.sessions}`;
         }
-        const icon = this.phase === "work" ? "\u{1F345}" : "\u2615";
+        const icon = this.phase === "work" ? "\u{1F345}" : this.phase === "longBreak" ? "\u{1F33F}" : "\u2615";
         const pauseFlag = this.running ? "" : " \u23F8";
-        return `${icon} ${this.formatRemaining()}${pauseFlag}`;
+        const taskTag = this.phase === "work" && this.currentTask ? ` \xB7 ${this.currentTask.slice(0, 12)}${this.currentTask.length > 12 ? "\u2026" : ""}` : "";
+        return `${icon} ${this.formatRemaining()}${pauseFlag}${taskTag}`;
+      }
+    };
+  }
+});
+
+// src/modals/pomodoroFullscreen.ts
+var pomodoroFullscreen_exports = {};
+__export(pomodoroFullscreen_exports, {
+  PomodoroFullscreen: () => PomodoroFullscreen,
+  playPomodoroChime: () => playPomodoroChime
+});
+function playPomodoroChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(1e-4, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + idx * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(1e-4, now + idx * 0.14 + 0.55);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.6);
+    });
+    window.setTimeout(() => {
+      ctx.close().catch(() => {
+      });
+    }, 1400);
+  } catch {
+  }
+}
+var import_obsidian19, AmbientNoisePlayer, PomodoroFullscreen;
+var init_pomodoroFullscreen = __esm({
+  "src/modals/pomodoroFullscreen.ts"() {
+    "use strict";
+    import_obsidian19 = require("obsidian");
+    AmbientNoisePlayer = class {
+      ctx = null;
+      source = null;
+      mode = "off";
+      start(mode) {
+        this.stop();
+        this.mode = mode;
+        if (mode === "off") return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const sampleRate = ctx.sampleRate;
+          const length = sampleRate * 3;
+          const buffer = ctx.createBuffer(1, length, sampleRate);
+          const data = buffer.getChannelData(0);
+          let lastOut = 0;
+          for (let i = 0; i < length; i++) {
+            const white = Math.random() * 2 - 1;
+            if (mode === "brown") {
+              lastOut = (lastOut + 0.02 * white) / 1.02;
+              data[i] = lastOut * 3;
+            } else if (mode === "cafe") {
+              lastOut = (lastOut + 0.05 * white) / 1.05;
+              data[i] = lastOut * 2.1 + Math.sin(i / 480) * 0.04;
+            } else {
+              lastOut = 0.86 * lastOut + 0.14 * white;
+              data[i] = lastOut * 1.8;
+            }
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          src.loop = true;
+          const filter = ctx.createBiquadFilter();
+          filter.type = "lowpass";
+          filter.frequency.value = mode === "rain" ? 1600 : mode === "cafe" ? 750 : 420;
+          const gain = ctx.createGain();
+          gain.gain.value = 0.055;
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          src.start();
+          this.ctx = ctx;
+          this.source = src;
+        } catch {
+          this.stop();
+        }
+      }
+      stop() {
+        try {
+          if (this.source) {
+            this.source.stop();
+            this.source.disconnect();
+          }
+          if (this.ctx) {
+            this.ctx.close().catch(() => {
+            });
+          }
+        } catch {
+        }
+        this.source = null;
+        this.ctx = null;
+        this.mode = "off";
+      }
+    };
+    PomodoroFullscreen = class extends import_obsidian19.Modal {
+      plugin;
+      _raf;
+      _lastPhase;
+      _lastRunning;
+      _keydown;
+      _ambient;
+      clockEl;
+      phaseEl;
+      cycleEl;
+      metaEl;
+      dotsEl;
+      mainBtn;
+      extendBtn;
+      skipBtn;
+      taskInput;
+      constructor(app, plugin) {
+        super(app);
+        this.plugin = plugin;
+        this._raf = null;
+        this._lastPhase = "";
+        this._lastRunning = null;
+        this._keydown = null;
+        this._ambient = new AmbientNoisePlayer();
+      }
+      onOpen() {
+        const { contentEl, modalEl, containerEl } = this;
+        contentEl.empty();
+        contentEl.addClass("owb-fs-pomo");
+        modalEl.addClass("owb-fs-modal");
+        if (containerEl) containerEl.addClass("owb-fs-container");
+        const wrap = contentEl.createDiv({ cls: "owb-fs-wrap" });
+        const taskBar = wrap.createDiv({ cls: "owb-fs-task-bar" });
+        this.taskInput = taskBar.createEl("input", {
+          cls: "owb-fs-task-input",
+          type: "text",
+          placeholder: "\u8F93\u5165\u672C\u8F6E\u4E13\u6CE8\u4EFB\u52A1\u6216\u7B14\u8BB0\u540D\uFF08\u81EA\u52A8\u5199\u5165\u4ECA\u65E5\u65E5\u8BB0\uFF09..."
+        });
+        this.taskInput.value = this.plugin.pomodoro.currentTask || "";
+        this.taskInput.addEventListener("input", () => {
+          this.plugin.pomodoro.setTask(this.taskInput.value);
+          this.plugin.updatePomodoroStatusBar();
+        });
+        const bindActiveBtn = taskBar.createEl("button", {
+          cls: "owb-fs-chip",
+          attr: { title: "\u7ED1\u5B9A\u5F53\u524D\u6B63\u5728\u9605\u8BFB/\u7F16\u8F91\u7684\u7B14\u8BB0\u6807\u9898" }
+        });
+        (0, import_obsidian19.setIcon)(bindActiveBtn, "file-text");
+        bindActiveBtn.createSpan({ text: "\u5F53\u524D\u7B14\u8BB0" });
+        bindActiveBtn.addEventListener("click", () => {
+          const activeFile = this.app.workspace.getActiveFile();
+          if (activeFile) {
+            this.taskInput.value = activeFile.basename;
+            this.plugin.pomodoro.setTask(activeFile.basename);
+            this.plugin.updatePomodoroStatusBar();
+          }
+        });
+        const ring = wrap.createDiv({ cls: "owb-fs-ring" });
+        const SVG = 320;
+        const r = 142;
+        const c = 2 * Math.PI * r;
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", `0 0 ${SVG} ${SVG}`);
+        svg.setAttribute("class", "owb-fs-svg");
+        const track = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        track.setAttribute("cx", String(SVG / 2));
+        track.setAttribute("cy", String(SVG / 2));
+        track.setAttribute("r", String(r));
+        track.setAttribute("class", "owb-fs-track");
+        const fill = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        fill.setAttribute("cx", String(SVG / 2));
+        fill.setAttribute("cy", String(SVG / 2));
+        fill.setAttribute("r", String(r));
+        fill.setAttribute("class", "owb-fs-fill");
+        fill.style.strokeDasharray = String(c);
+        fill.style.strokeDashoffset = String(c);
+        svg.appendChild(track);
+        svg.appendChild(fill);
+        ring.appendChild(svg);
+        const center = ring.createDiv({ cls: "owb-fs-center" });
+        this.clockEl = center.createDiv({ cls: "owb-fs-clock", text: "25:00" });
+        this.phaseEl = center.createDiv({ cls: "owb-fs-phase", text: "\u51C6\u5907\u4E13\u6CE8" });
+        this.cycleEl = center.createDiv({ cls: "owb-fs-cycle", text: "\u7B2C 1/4 \u8F6E" });
+        this.dotsEl = wrap.createDiv({ cls: "owb-fs-dots" });
+        this.metaEl = wrap.createDiv({ cls: "owb-fs-meta" });
+        const presetRow = wrap.createDiv({ cls: "owb-fs-presets" });
+        for (const mins of [15, 25, 45, 50]) {
+          const chip = presetRow.createEl("button", { cls: "owb-fs-chip", text: `${mins}m` });
+          chip.addEventListener("click", () => {
+            this.plugin.pomodoro.startWork(mins);
+            this._syncAll(c, r, true);
+          });
+        }
+        const sep = presetRow.createSpan({ cls: "owb-fs-sep", text: "|" });
+        sep.setAttribute("aria-hidden", "true");
+        const ambientModes = [
+          { id: "off", label: "\u9759\u97F3" },
+          { id: "rain", label: "\u96E8\u58F0" },
+          { id: "brown", label: "\u6DF1\u68D5" },
+          { id: "cafe", label: "\u4F4E\u9891" }
+        ];
+        const ambientBtns = [];
+        const currentAmbient = this.plugin.settings.pomodoroAmbientSound || "off";
+        const applyAmbient = (mode, persist = true) => {
+          this._ambient.start(mode);
+          ambientBtns.forEach((b) => b.el.classList.toggle("is-active", b.id === mode));
+          if (persist) {
+            this.plugin.settings.pomodoroAmbientSound = mode;
+            this.plugin.saveSettings?.().catch(() => {
+            });
+          }
+        };
+        for (const m of ambientModes) {
+          const btn = presetRow.createEl("button", { cls: "owb-fs-chip", text: m.label });
+          btn.addEventListener("click", () => applyAmbient(m.id, true));
+          ambientBtns.push({ id: m.id, el: btn });
+        }
+        applyAmbient(currentAmbient, false);
+        const actions = wrap.createDiv({ cls: "owb-fs-actions" });
+        this.mainBtn = actions.createEl("button", { cls: "mod-cta owb-fs-btn" });
+        this._renderMainBtn("play", "\u5F00\u59CB\u4E13\u6CE8");
+        this.mainBtn.addEventListener("click", () => this._toggleAndSync(c, r));
+        this.extendBtn = actions.createEl("button", { cls: "owb-fs-btn" });
+        (0, import_obsidian19.setIcon)(this.extendBtn, "plus-circle");
+        this.extendBtn.createSpan({ text: "+5 \u5206\u949F" });
+        this.extendBtn.addEventListener("click", () => {
+          if (this.plugin.pomodoro.extendMinutes(5)) {
+            this._syncAll(c, r, true);
+          }
+        });
+        const breakBtn = actions.createEl("button", { cls: "owb-fs-btn" });
+        (0, import_obsidian19.setIcon)(breakBtn, "coffee");
+        breakBtn.createSpan({ text: "\u77ED\u4F11" });
+        breakBtn.addEventListener("click", () => {
+          this.plugin.pomodoro.startBreak(false);
+          this._syncAll(c, r, true);
+        });
+        const longBreakBtn = actions.createEl("button", { cls: "owb-fs-btn" });
+        (0, import_obsidian19.setIcon)(longBreakBtn, "trees");
+        longBreakBtn.createSpan({ text: "\u957F\u4F11" });
+        longBreakBtn.addEventListener("click", () => {
+          this.plugin.pomodoro.startLongBreak();
+          this._syncAll(c, r, true);
+        });
+        this.skipBtn = actions.createEl("button", { cls: "owb-fs-btn" });
+        (0, import_obsidian19.setIcon)(this.skipBtn, "skip-forward");
+        this.skipBtn.createSpan({ text: "\u8DF3\u8FC7" });
+        this.skipBtn.addEventListener("click", () => {
+          this.plugin.pomodoro.skipPhase();
+          this._syncAll(c, r, true);
+        });
+        const resetBtn = actions.createEl("button", { cls: "owb-fs-btn" });
+        (0, import_obsidian19.setIcon)(resetBtn, "rotate-ccw");
+        resetBtn.createSpan({ text: "\u91CD\u7F6E" });
+        resetBtn.addEventListener("click", () => {
+          this.plugin.pomodoro.reset();
+          this._syncAll(c, r, true);
+        });
+        const closeBtn = actions.createEl("button", { cls: "owb-fs-btn owb-fs-quiet" });
+        (0, import_obsidian19.setIcon)(closeBtn, "minimize-2");
+        closeBtn.createSpan({ text: "\u9000\u51FA\u5168\u5C4F" });
+        closeBtn.addEventListener("click", () => this.close());
+        this._keydown = (ev) => {
+          const target = ev.target;
+          if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+            return;
+          }
+          if (ev.key === " " || ev.code === "Space") {
+            ev.preventDefault();
+            this._toggleAndSync(c, r);
+          } else if (ev.key === "b" || ev.key === "B") {
+            ev.preventDefault();
+            this.plugin.pomodoro.startRecommendedBreak();
+            this._syncAll(c, r, true);
+          } else if (ev.key === "r" || ev.key === "R") {
+            ev.preventDefault();
+            this.plugin.pomodoro.reset();
+            this._syncAll(c, r, true);
+          }
+        };
+        document.addEventListener("keydown", this._keydown);
+        wrap.classList.add("owb-fs-enter");
+        this._paint(c, r);
+        this._raf = window.setInterval(() => this._paint(c, r), 500);
+      }
+      _syncAll(circumference, r, pulse = false) {
+        this.plugin.updatePomodoroStatusBar();
+        this.plugin.refreshWorkbenchViews();
+        this._paint(circumference, r);
+        if (pulse) this._pulse();
+      }
+      _renderMainBtn(iconName, label) {
+        this.mainBtn.empty();
+        (0, import_obsidian19.setIcon)(this.mainBtn, iconName);
+        this.mainBtn.createSpan({ text: label });
+      }
+      _toggleAndSync(circumference, r) {
+        this.plugin.pomodoro.togglePause();
+        this._syncAll(circumference, r, true);
+      }
+      _pulse() {
+        const el = this.contentEl.querySelector(".owb-fs-ring");
+        if (!el) return;
+        el.classList.remove("owb-fs-pulse");
+        void el.offsetWidth;
+        el.classList.add("owb-fs-pulse");
+      }
+      _paint(circumference, _r) {
+        const pomo = this.plugin.pomodoro;
+        if (!pomo) return;
+        const progress = pomo.getProgress();
+        this.clockEl.setText(pomo.formatRemaining());
+        this.phaseEl.setText(pomo.getPhaseLabel());
+        const cycle = pomo.getCycleInfo();
+        this.cycleEl.setText(`\u7B2C ${cycle.currentRound}/${cycle.interval} \u8F6E`);
+        const fill = this.contentEl.querySelector(".owb-fs-fill");
+        if (fill) {
+          fill.style.strokeDasharray = String(circumference);
+          fill.style.strokeDashoffset = String(circumference * (1 - progress));
+          fill.classList.toggle("is-break", pomo.phase === "break");
+          fill.classList.toggle("is-long-break", pomo.phase === "longBreak");
+        }
+        const goalDots = Math.min(12, cycle.dailyGoal);
+        this.dotsEl.empty();
+        for (let i = 0; i < goalDots; i++) {
+          this.dotsEl.createSpan({
+            cls: i < cycle.todaySessions ? "owb-fs-dot is-done" : "owb-fs-dot"
+          });
+        }
+        const active = pomo.phase !== "idle";
+        this.extendBtn.disabled = !active;
+        this.skipBtn.disabled = !active;
+        this.metaEl.setText(
+          `\u4ECA\u65E5 ${cycle.todaySessions}/${cycle.dailyGoal} \u{1F345} \xB7 ${cycle.todayMinutes} \u5206\u949F \xB7 \u7A7A\u683C\u6682\u505C / B \u4F11\u606F / R \u91CD\u7F6E / Esc \u9000\u51FA`
+        );
+        if (this._lastRunning !== pomo.running || this._lastPhase !== pomo.phase) {
+          const btnLabel = pomo.phase === "idle" ? "\u5F00\u59CB\u4E13\u6CE8" : pomo.running ? "\u6682\u505C" : "\u7EE7\u7EED";
+          const iconName = pomo.running ? "pause" : "play";
+          this._renderMainBtn(iconName, btnLabel);
+          this._lastRunning = pomo.running;
+        }
+        if (this._lastPhase && this._lastPhase !== pomo.phase) this._pulse();
+        this._lastPhase = pomo.phase;
+      }
+      onClose() {
+        this._ambient.stop();
+        if (this._raf) {
+          window.clearInterval(this._raf);
+          this._raf = null;
+        }
+        if (this._keydown) {
+          document.removeEventListener("keydown", this._keydown);
+          this._keydown = null;
+        }
+        this.contentEl.empty();
       }
     };
   }
@@ -8246,9 +8875,9 @@ async function openWithSystemApp(app, file) {
     const electron = require("electron");
     const target = diskAbsolutePath(app, file);
     const err = await electron.shell.openPath(target);
-    if (err) new import_obsidian19.Notice("\u6253\u5F00\u5931\u8D25\uFF1A" + err);
+    if (err) new import_obsidian20.Notice("\u6253\u5F00\u5931\u8D25\uFF1A" + err);
   } catch (e) {
-    new import_obsidian19.Notice("\u65E0\u6CD5\u8C03\u7528\u7CFB\u7EDF\u5E94\u7528\uFF1A" + e?.message);
+    new import_obsidian20.Notice("\u65E0\u6CD5\u8C03\u7528\u7CFB\u7EDF\u5E94\u7528\uFF1A" + e?.message);
   }
 }
 async function renderPreview(app, file, container) {
@@ -8304,11 +8933,11 @@ async function renderPreview(app, file, container) {
   }
   return { usedEngine: "native", kind, ofvError };
 }
-var import_obsidian19, ofvModule, ofvError, pluginDir2, KIND, AttachmentPreviewModal;
+var import_obsidian20, ofvModule, ofvError, pluginDir2, KIND, AttachmentPreviewModal;
 var init_attachmentPreviewModal = __esm({
   "src/modals/attachmentPreviewModal.ts"() {
     "use strict";
-    import_obsidian19 = require("obsidian");
+    import_obsidian20 = require("obsidian");
     ofvError = "";
     pluginDir2 = "";
     KIND = {
@@ -8322,7 +8951,7 @@ var init_attachmentPreviewModal = __esm({
       office: ["docx", "doc", "xlsx", "xls", "pptx", "ppt", "odt", "ods"],
       archive: ["zip", "tar", "gz", "7z", "rar"]
     };
-    AttachmentPreviewModal = class extends import_obsidian19.Modal {
+    AttachmentPreviewModal = class extends import_obsidian20.Modal {
       plugin;
       file;
       constructor(app, plugin, file) {
@@ -8354,7 +8983,9 @@ var init_attachmentPreviewModal = __esm({
 var vaultStats_exports = {};
 __export(vaultStats_exports, {
   collectWorkbenchData: () => collectWorkbenchData,
+  computeVaultInsights: () => computeVaultInsights,
   invalidateVaultStatsCache: () => invalidateVaultStatsCache,
+  normalizeMtimeMs: () => normalizeMtimeMs,
   toggleTaskInFile: () => toggleTaskInFile
 });
 function invalidateVaultStatsCache() {
@@ -8478,6 +9109,65 @@ async function toggleTaskInFile(app, file, line) {
     return lines.join("\n");
   });
 }
+function normalizeMtimeMs(raw, fallbackMs = 0) {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (raw instanceof Date) return raw.getTime();
+  if (raw && typeof raw === "object") {
+    const o = raw;
+    if (typeof o.toMillis === "function") {
+      const v = o.toMillis();
+      if (Number.isFinite(v)) return v;
+    }
+    if (typeof o.toJSDate === "function") {
+      const d = o.toJSDate();
+      if (d instanceof Date) return d.getTime();
+    }
+  }
+  return fallbackMs;
+}
+function computeVaultInsights(files, opts = {}) {
+  const nowMs = opts.nowMs ?? Date.now();
+  const recentDays = opts.recentDays ?? 7;
+  const staleDays = opts.staleDays ?? 30;
+  const limit = opts.limit ?? 8;
+  const DAY = 864e5;
+  const recentHot = [];
+  const forgotten = [];
+  const folderCounts = /* @__PURE__ */ new Map();
+  for (const f of files) {
+    const ms = normalizeMtimeMs(f.mtime, nowMs);
+    const daysAgo = Math.max(0, Math.floor((nowMs - ms) / DAY));
+    const name = f.basename || f.path.split("/").pop()?.replace(/\.md$/i, "") || f.path;
+    const folder = f.path.includes("/") ? f.path.split("/")[0] : "(\u6839\u76EE\u5F55)";
+    folderCounts.set(folder, (folderCounts.get(folder) || 0) + 1);
+    if (daysAgo <= recentDays) recentHot.push({ path: f.path, name, daysAgo });
+    if (daysAgo >= staleDays) forgotten.push({ path: f.path, name, daysAgo });
+  }
+  recentHot.sort((a, b) => a.daysAgo - b.daysAgo);
+  forgotten.sort((a, b) => b.daysAgo - a.daysAgo);
+  const total = files.length || 1;
+  const attentionByFolder = Array.from(folderCounts.entries()).map(([folder, count]) => ({ folder, count, pct: Math.round(count / total * 1e3) / 10 })).sort((a, b) => b.count - a.count).slice(0, 6);
+  const suggestions = [];
+  if (forgotten.length > 0) {
+    suggestions.push(`\u6709 ${forgotten.length} \u7BC7\u7B14\u8BB0\u8D85\u8FC7 ${staleDays} \u5929\u672A\u66F4\u65B0\uFF0C\u53EF\u4F18\u5148\u56DE\u987E\u300C${forgotten[0].name}\u300D\u3002`);
+  }
+  if (recentHot.length >= 5) {
+    suggestions.push(`\u8FD1 ${recentDays} \u5929\u6D3B\u8DC3\u7B14\u8BB0\u8FBE ${recentHot.length} \u7BC7\uFF0C\u9002\u5408\u505A\u4E00\u6B21\u9636\u6BB5\u6027\u5F52\u6863\u4E0E\u53CC\u94FE\u68B3\u7406\u3002`);
+  }
+  if (attentionByFolder.length > 0 && attentionByFolder[0].pct >= 50) {
+    suggestions.push(`\u6CE8\u610F\u529B\u9AD8\u5EA6\u96C6\u4E2D\u5728\u300C${attentionByFolder[0].folder}\u300D\uFF08${attentionByFolder[0].pct}%\uFF09\u3002`);
+  }
+  if (suggestions.length === 0) {
+    suggestions.push("\u77E5\u8BC6\u5E93\u5206\u5E03\u5747\u8861\uFF0C\u4FDD\u6301\u6BCF\u65E5\u8BB0\u5F55\u4E0E\u6BCF\u5468\u56DE\u987E\u8282\u594F\u5373\u53EF\u3002");
+  }
+  return {
+    totalNotes: files.length,
+    recentHot: recentHot.slice(0, limit),
+    forgotten: forgotten.slice(0, limit),
+    attentionByFolder,
+    suggestions
+  };
+}
 var TASK_RE, DUE_RE, _vaultStatsCache;
 var init_vaultStats = __esm({
   "src/services/vaultStats.ts"() {
@@ -8500,12 +9190,12 @@ __export(dailyService_exports, {
 function dailyPathFor(settings, date) {
   const folder = (settings.dailyFolder || "").replace(/^\/+|\/+$/g, "");
   const name = formatDate(date, settings.dailyDateFormat || "YYYY-MM-DD");
-  return (0, import_obsidian20.normalizePath)(folder ? `${folder}/${name}.md` : `${name}.md`);
+  return (0, import_obsidian21.normalizePath)(folder ? `${folder}/${name}.md` : `${name}.md`);
 }
 async function listDailies(app, settings) {
   const folder = (settings.dailyFolder || "").replace(/^\/+|\/+$/g, "");
   if (!folder) return [];
-  const abs = app.vault.getAbstractFileByPath((0, import_obsidian20.normalizePath)(folder));
+  const abs = app.vault.getAbstractFileByPath((0, import_obsidian21.normalizePath)(folder));
   if (!abs || !abs.children) return [];
   const out = [];
   for (const child of abs.children) {
@@ -8541,8 +9231,8 @@ async function openDaily(app, settings, offsetDays) {
   const existingAbs = app.vault.getAbstractFileByPath(targetPath);
   let file = existingAbs && existingAbs.extension === "md" ? existingAbs : null;
   if (!file) {
-    if (folder && !app.vault.getAbstractFileByPath((0, import_obsidian20.normalizePath)(folder))) {
-      await app.vault.createFolder((0, import_obsidian20.normalizePath)(folder));
+    if (folder && !app.vault.getAbstractFileByPath((0, import_obsidian21.normalizePath)(folder))) {
+      await app.vault.createFolder((0, import_obsidian21.normalizePath)(folder));
     }
     const label = formatDate(target, "YYYY-MM-DD");
     const initial = "---\ntags: [periodic/daily]\ncreated: " + label + "\n---\n\n# " + label + "\n\n## \u{1F3AF} \u4ECA\u65E5\u91CD\u70B9\n- [ ] \n\n## \u{1F4DD} \u8BB0\u5F55\n";
@@ -8551,11 +9241,11 @@ async function openDaily(app, settings, offsetDays) {
   await app.workspace.getLeaf(false).openFile(file);
   return file;
 }
-var import_obsidian20;
+var import_obsidian21;
 var init_dailyService = __esm({
   "src/services/dailyService.ts"() {
     "use strict";
-    import_obsidian20 = require("obsidian");
+    import_obsidian21 = require("obsidian");
     init_utils();
   }
 });
@@ -8597,7 +9287,7 @@ function pickMainFile(dirAbs) {
 async function listProjects(app, settings) {
   const folder = (settings.projectFolder || "").replace(/^\/+|\/+$/g, "");
   if (!folder) return [];
-  const abs = app.vault.getAbstractFileByPath((0, import_obsidian21.normalizePath)(folder));
+  const abs = app.vault.getAbstractFileByPath((0, import_obsidian22.normalizePath)(folder));
   if (!abs || !abs.children) return [];
   const out = [];
   for (const abstractChild of abs.children) {
@@ -8645,15 +9335,15 @@ async function createProject(app, settings, name) {
   if (!clean) throw new Error("\u9879\u76EE\u540D\u4E0D\u80FD\u4E3A\u7A7A");
   const folder = (settings.projectFolder || "").replace(/^\/+|\/+$/g, "");
   if (!folder) throw new Error("\u8BF7\u5148\u5728\u8BBE\u7F6E\u4E2D\u586B\u5199\u9879\u76EE\u76EE\u5F55");
-  if (!app.vault.getAbstractFileByPath((0, import_obsidian21.normalizePath)(folder))) {
-    await app.vault.createFolder((0, import_obsidian21.normalizePath)(folder));
+  if (!app.vault.getAbstractFileByPath((0, import_obsidian22.normalizePath)(folder))) {
+    await app.vault.createFolder((0, import_obsidian22.normalizePath)(folder));
   }
-  const target = (0, import_obsidian21.normalizePath)(`${folder}/${clean}.md`);
+  const target = (0, import_obsidian22.normalizePath)(`${folder}/${clean}.md`);
   if (app.vault.getAbstractFileByPath(target)) {
     throw new Error(`\u5DF2\u5B58\u5728\u540C\u540D\u9879\u76EE\uFF1A${clean}.md`);
   }
   let content = null;
-  const tplPath = (0, import_obsidian21.normalizePath)("muban/project-dashboard-template.md");
+  const tplPath = (0, import_obsidian22.normalizePath)("muban/project-dashboard-template.md");
   const tplAbs = app.vault.getAbstractFileByPath(tplPath);
   const tplFile = tplAbs && tplAbs.extension === "md" ? tplAbs : null;
   if (tplFile) {
@@ -8663,15 +9353,15 @@ async function createProject(app, settings, name) {
     content = PROJECT_TEMPLATE.replace(/\{DATE\}/g, formatDate(/* @__PURE__ */ new Date(), "YYYY-MM-DD")).replace(/\{TITLE\}/g, clean).replace(/\{DATE\}/g, formatDate(/* @__PURE__ */ new Date(), "YYYY-MM-DD"));
   }
   const file = await app.vault.create(target, content);
-  new import_obsidian21.Notice(`\u9879\u76EE\u5DF2\u521B\u5EFA\uFF1A${clean}`);
+  new import_obsidian22.Notice(`\u9879\u76EE\u5DF2\u521B\u5EFA\uFF1A${clean}`);
   await app.workspace.getLeaf(false).openFile(file);
   return file;
 }
-var import_obsidian21, MAIN_FILE_NAMES, PROJECT_TEMPLATE;
+var import_obsidian22, MAIN_FILE_NAMES, PROJECT_TEMPLATE;
 var init_projectService = __esm({
   "src/services/projectService.ts"() {
     "use strict";
-    import_obsidian21 = require("obsidian");
+    import_obsidian22 = require("obsidian");
     init_utils();
     MAIN_FILE_NAMES = ["index.md", "README.md"];
     PROJECT_TEMPLATE = [
@@ -8830,7 +9520,7 @@ function saveQuoteSnapshot(storage, data) {
 }
 function quoteDefaultFetcher() {
   return async () => {
-    const res = await (0, import_obsidian22.requestUrl)({
+    const res = await (0, import_obsidian23.requestUrl)({
       url: "https://v1.jinrishici.com/all.json",
       method: "GET",
       headers: { Accept: "application/json" }
@@ -8901,7 +9591,7 @@ async function getWeather(settings, force) {
   if (!force && weatherCache.data && weatherCache.key === cacheKey && Date.now() - weatherCache.at < TTL) return weatherCache.data;
   try {
     const url = "https://api.openweathermap.org/data/2.5/weather?q=" + encodeURIComponent(city) + "&appid=" + encodeURIComponent(key) + "&units=metric&lang=zh_cn";
-    const res = await (0, import_obsidian22.requestUrl)({ url, method: "GET" });
+    const res = await (0, import_obsidian23.requestUrl)({ url, method: "GET" });
     const j = res.json || JSON.parse(res.text);
     if (!j || !j.main) throw new Error(j && j.message || "\u8FD4\u56DE\u7ED3\u6784\u5F02\u5E38");
     const w = j.weather && j.weather[0] || {};
@@ -8921,11 +9611,11 @@ async function getWeather(settings, force) {
     return { error: String(e?.message || e), city, temp: 0, feels: 0, humidity: 0, desc: "", emoji: "", code: "" };
   }
 }
-var import_obsidian22, BASE, cache, STORAGE_KEY, weatherCache, TTL, WEATHER_STORAGE_KEY;
+var import_obsidian23, BASE, cache, STORAGE_KEY, weatherCache, TTL, WEATHER_STORAGE_KEY;
 var init_dashboardWidgets = __esm({
   "src/services/dashboardWidgets.ts"() {
     "use strict";
-    import_obsidian22 = require("obsidian");
+    import_obsidian23 = require("obsidian");
     init_utils();
     BASE = "https://bing.cnortles.top";
     cache = { key: "", data: null };
@@ -8980,27 +9670,27 @@ function duoweiTemplate(title) {
 }
 async function createBase(app, name, folder) {
   const title = String(name || "\u65B0\u5EFA\u5DE5\u4F5C\u8868").trim() || "\u65B0\u5EFA\u5DE5\u4F5C\u8868";
-  const dir = (0, import_obsidian23.normalizePath)(String(folder || DEFAULT_FOLDER).replace(/^\/+|\/+$/g, "") || DEFAULT_FOLDER);
+  const dir = (0, import_obsidian24.normalizePath)(String(folder || DEFAULT_FOLDER).replace(/^\/+|\/+$/g, "") || DEFAULT_FOLDER);
   if (!app.vault.getAbstractFileByPath(dir)) {
     try {
       await app.vault.createFolder(dir);
     } catch {
     }
   }
-  let path4 = (0, import_obsidian23.normalizePath)(`${dir}/${title}.duowei`);
+  let path4 = (0, import_obsidian24.normalizePath)(`${dir}/${title}.duowei`);
   if (app.vault.getAbstractFileByPath(path4)) {
-    path4 = (0, import_obsidian23.normalizePath)(`${dir}/${title}-${Date.now()}.duowei`);
+    path4 = (0, import_obsidian24.normalizePath)(`${dir}/${title}-${Date.now()}.duowei`);
   }
   const file = await app.vault.create(path4, duoweiTemplate(title));
-  new import_obsidian23.Notice(`\u5DF2\u521B\u5EFA\u591A\u7EF4\u8868\u683C\uFF1A${path4}`);
+  new import_obsidian24.Notice(`\u5DF2\u521B\u5EFA\u591A\u7EF4\u8868\u683C\uFF1A${path4}`);
   await app.workspace.getLeaf(false).openFile(file);
   return file;
 }
-var import_obsidian23, BASE_EXTS, KIND_LABEL, DEFAULT_FOLDER, BASE_STYLE_CSS;
+var import_obsidian24, BASE_EXTS, KIND_LABEL, DEFAULT_FOLDER, BASE_STYLE_CSS;
 var init_baseService = __esm({
   "src/services/baseService.ts"() {
     "use strict";
-    import_obsidian23 = require("obsidian");
+    import_obsidian24 = require("obsidian");
     BASE_EXTS = ["base", "duowei"];
     KIND_LABEL = {
       base: "Bases",
@@ -9332,7 +10022,7 @@ async function auditVault(app, _opts) {
 async function ensureParentFolder(app, filePath) {
   const idx = filePath.lastIndexOf("/");
   if (idx <= 0) return;
-  const dir = (0, import_obsidian24.normalizePath)(filePath.slice(0, idx));
+  const dir = (0, import_obsidian25.normalizePath)(filePath.slice(0, idx));
   if (!app.vault.getAbstractFileByPath(dir)) {
     try {
       await app.vault.createFolder(dir);
@@ -9350,9 +10040,9 @@ async function archiveOrphans(app, files, note) {
   const failed = [];
   for (const f of files) {
     try {
-      const dest = (0, import_obsidian24.normalizePath)(`${destDir}/${f.name}`);
+      const dest = (0, import_obsidian25.normalizePath)(`${destDir}/${f.name}`);
       const target = app.vault.getAbstractFileByPath(dest);
-      const finalPath = target ? (0, import_obsidian24.normalizePath)(`${destDir}/${stamp.getTime()}_${f.name}`) : dest;
+      const finalPath = target ? (0, import_obsidian25.normalizePath)(`${destDir}/${stamp.getTime()}_${f.name}`) : dest;
       await ensureParentFolder(app, finalPath);
       await app.vault.rename(f, finalPath);
       moved.push({ from: f.path, to: finalPath });
@@ -9361,7 +10051,7 @@ async function archiveOrphans(app, files, note) {
     }
   }
   if (moved.length) {
-    const readmePath = (0, import_obsidian24.normalizePath)(`${destDir}/README.md`);
+    const readmePath = (0, import_obsidian25.normalizePath)(`${destDir}/README.md`);
     const lines = [
       `# ${day} \u5B64\u513F\u9644\u4EF6\u5F52\u6863`,
       "",
@@ -9402,7 +10092,7 @@ function planOrganize(app) {
     const d = f.stat && f.stat.mtime ? new Date(f.stat.mtime) : /* @__PURE__ */ new Date();
     const pad = (n) => String(n).padStart(2, "0");
     const dir = `assets/${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-    items.push({ file: f, dest: (0, import_obsidian24.normalizePath)(`${dir}/${f.name}`) });
+    items.push({ file: f, dest: (0, import_obsidian25.normalizePath)(`${dir}/${f.name}`) });
     bytes += f.stat ? f.stat.size : 0;
   }
   return { items, bytes };
@@ -9459,7 +10149,7 @@ async function applyOrganize(app, plan, onProgress) {
     const pad = (n) => String(n).padStart(2, "0");
     const now = /* @__PURE__ */ new Date();
     const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    const readme = (0, import_obsidian24.normalizePath)(`assets/\u6574\u7406\u8BB0\u5F55-${day}.md`);
+    const readme = (0, import_obsidian25.normalizePath)(`assets/\u6574\u7406\u8BB0\u5F55-${day}.md`);
     const lines = [
       `# \u9644\u4EF6\u6574\u7406 ${day}`,
       "",
@@ -9497,7 +10187,7 @@ async function saveAttachment(app, input, opts) {
     index: o.index
   });
   if (res.reused) {
-    new import_obsidian24.Notice(`\u9644\u4EF6\u5DF2\u5B58\u5728\uFF08\u5185\u5BB9\u76F8\u540C\uFF09\uFF1A${res.path}`);
+    new import_obsidian25.Notice(`\u9644\u4EF6\u5DF2\u5B58\u5728\uFF08\u5185\u5BB9\u76F8\u540C\uFF09\uFF1A${res.path}`);
   }
   return { file: res.file, path: res.path, hash: res.hash, reused: res.reused };
 }
@@ -9687,11 +10377,11 @@ async function cleanupConvertPairs(app, onProgress) {
   }
   return { pairs, moved, touched: touchedNotes.size };
 }
-var import_obsidian24, ATTACHMENT_EXTS;
+var import_obsidian25, ATTACHMENT_EXTS;
 var init_attachmentService = __esm({
   "src/services/attachmentService.ts"() {
     "use strict";
-    import_obsidian24 = require("obsidian");
+    import_obsidian25 = require("obsidian");
     init_hashService();
     ATTACHMENT_EXTS = /* @__PURE__ */ new Set([
       "png",
@@ -9734,7 +10424,7 @@ __export(goalService_exports, {
 });
 function goalFilePath(year, goalFolder = "vault/\u76EE\u6807") {
   const dir = String(goalFolder || "vault/\u76EE\u6807").replace(/^\/+|\/+$/g, "") || "vault/\u76EE\u6807";
-  return (0, import_obsidian25.normalizePath)(`${dir}/${year}.md`);
+  return (0, import_obsidian26.normalizePath)(`${dir}/${year}.md`);
 }
 function goalTemplate(year) {
   const now = /* @__PURE__ */ new Date();
@@ -9795,11 +10485,11 @@ async function ensureGoalFile(app, year, goalFolder = "vault/\u76EE\u6807") {
   let f = app.vault.getAbstractFileByPath(path4);
   if (f && f.extension === "md") return f;
   const folder = path4.slice(0, path4.lastIndexOf("/"));
-  if (folder && !app.vault.getAbstractFileByPath((0, import_obsidian25.normalizePath)(folder))) {
-    await app.vault.createFolder((0, import_obsidian25.normalizePath)(folder));
+  if (folder && !app.vault.getAbstractFileByPath((0, import_obsidian26.normalizePath)(folder))) {
+    await app.vault.createFolder((0, import_obsidian26.normalizePath)(folder));
   }
   const file = await app.vault.create(path4, goalTemplate(year));
-  new import_obsidian25.Notice(`\u5DF2\u521B\u5EFA ${year} \u5E74\u76EE\u6807\u6587\u4EF6`);
+  new import_obsidian26.Notice(`\u5DF2\u521B\u5EFA ${year} \u5E74\u76EE\u6807\u6587\u4EF6`);
   return file;
 }
 function parseGoalContent(content) {
@@ -9970,11 +10660,11 @@ async function appendDraft(app, tree, lines) {
     await app.vault.modify(tree.file, content + "\n---\n\n" + marker + "\uFF08\u7531\u51B3\u7B56\u6A21\u578B+LLM \u751F\u6210\uFF0C\u786E\u8BA4\u540E\u624B\u52A8\u5408\u5165\u5BF9\u5E94\u5C42\u7EA7\uFF09\n" + block + "\n");
   }
 }
-var import_obsidian25, TASK_LINE;
+var import_obsidian26, TASK_LINE;
 var init_goalService = __esm({
   "src/services/goalService.ts"() {
     "use strict";
-    import_obsidian25 = require("obsidian");
+    import_obsidian26 = require("obsidian");
     init_utils();
     TASK_LINE = /^(\s*[-*]\s*)\[([ xX])\]\s*(.+)$/;
   }
@@ -9985,11 +10675,11 @@ var workbenchView_exports = {};
 __export(workbenchView_exports, {
   WorkbenchView: () => WorkbenchView
 });
-var import_obsidian26, WorkbenchView;
+var import_obsidian27, WorkbenchView;
 var init_workbenchView = __esm({
   "src/views/workbenchView.ts"() {
     "use strict";
-    import_obsidian26 = require("obsidian");
+    import_obsidian27 = require("obsidian");
     init_constants();
     init_utils();
     init_vaultStats();
@@ -10001,7 +10691,7 @@ var init_workbenchView = __esm({
     init_statsService();
     init_attachmentService();
     init_goalService();
-    WorkbenchView = class extends import_obsidian26.ItemView {
+    WorkbenchView = class extends import_obsidian27.ItemView {
       plugin;
       _wallpaperUrl;
       _wallpaperDayKey;
@@ -10171,11 +10861,11 @@ var init_workbenchView = __esm({
             cell.setAttribute("title", label);
             cell.addEventListener("click", async () => {
               const target = this.app.vault.getAbstractFileByPath(
-                (0, import_obsidian26.normalizePath)(`${this.plugin.settings.dailyFolder}/${day.key}.md`)
+                (0, import_obsidian27.normalizePath)(`${this.plugin.settings.dailyFolder}/${day.key}.md`)
               );
               if (target && target.extension === "md") {
                 await this.app.workspace.getLeaf(false).openFile(target);
-              } else new import_obsidian26.Notice(`${day.key} \xB7 ${day.count} \u6B21\u66F4\u65B0\uFF08\u5F53\u5929\u6CA1\u6709\u65E5\u8BB0\uFF09`);
+              } else new import_obsidian27.Notice(`${day.key} \xB7 ${day.count} \u6B21\u66F4\u65B0\uFF08\u5F53\u5929\u6CA1\u6709\u65E5\u8BB0\uFF09`);
             });
           }
         }
@@ -10225,12 +10915,12 @@ var init_workbenchView = __esm({
         const slot = container.createDiv({ cls: "owb-empty-slot" });
         if (o.icon) {
           const ic = slot.createSpan({ cls: "owb-empty-icon" });
-          (0, import_obsidian26.setIcon)(ic, o.icon);
+          (0, import_obsidian27.setIcon)(ic, o.icon);
         }
         slot.createSpan({ cls: "owb-empty-text", text });
         if (o.ctaLabel) {
           const btn = slot.createEl("button", { cls: "owb-mini-btn owb-empty-cta" });
-          if (o.ctaIcon) (0, import_obsidian26.setIcon)(btn, o.ctaIcon);
+          if (o.ctaIcon) (0, import_obsidian27.setIcon)(btn, o.ctaIcon);
           btn.createSpan({ text: o.ctaLabel });
           btn.addEventListener("click", (ev) => {
             ev.stopPropagation();
@@ -10280,7 +10970,7 @@ var init_workbenchView = __esm({
           const guide = root.createDiv({ cls: "owb-card owb-onboarding" });
           const gh = guide.createDiv({ cls: "owb-card-title-row" });
           const gt = gh.createDiv({ cls: "owb-card-title owb-inline-icon" });
-          (0, import_obsidian26.setIcon)(gt, "sparkles");
+          (0, import_obsidian27.setIcon)(gt, "sparkles");
           gt.createSpan({ text: "\u6B22\u8FCE\u4F7F\u7528 Obsidian Workbench" });
           gh.createEl("button", { cls: "owb-mini-btn", text: "\u4E0D\u518D\u663E\u793A" }).addEventListener("click", async () => {
             this.plugin.settings.onboardingDismissed = true;
@@ -10293,11 +10983,11 @@ var init_workbenchView = __esm({
           });
           const ga = guide.createDiv({ cls: "owb-pomo-actions" });
           const bPalette = ga.createEl("button", { cls: "owb-mini-btn mod-cta owb-btn-icon" });
-          (0, import_obsidian26.setIcon)(bPalette, "search");
+          (0, import_obsidian27.setIcon)(bPalette, "search");
           bPalette.createSpan({ text: "\u6253\u5F00\u529F\u80FD\u901F\u89C8" });
           bPalette.addEventListener("click", () => this.plugin.openCommandPalette());
           const bSettings = ga.createEl("button", { cls: "owb-mini-btn owb-btn-icon" });
-          (0, import_obsidian26.setIcon)(bSettings, "settings");
+          (0, import_obsidian27.setIcon)(bSettings, "settings");
           bSettings.createSpan({ text: "\u573A\u666F\u9884\u8BBE\u4E0E\u8BBE\u7F6E" });
           bSettings.addEventListener("click", () => {
             this.app.setting?.open?.();
@@ -10369,7 +11059,7 @@ var init_workbenchView = __esm({
         const heroActions = hero.createDiv({ cls: "owb-hero-actions" });
         const mkBtn = (label, icon, primary, handler) => {
           const b = heroActions.createEl("button", { cls: primary ? "mod-cta owb-btn-icon" : "owb-btn-icon" });
-          if (icon) (0, import_obsidian26.setIcon)(b, icon);
+          if (icon) (0, import_obsidian27.setIcon)(b, icon);
           b.createSpan({ text: label });
           b.addEventListener("click", handler);
         };
@@ -10390,46 +11080,45 @@ var init_workbenchView = __esm({
         this.renderHeatmap(root, heat);
         if (this.plugin.isFeatureEnabled("pomodoro") && this.plugin.pomodoro) {
           const pomo = this.plugin.pomodoro;
-          const stats = pomo.getTodayStats();
           const bar = root.createDiv({ cls: "owb-pomo-bar" });
           const left = bar.createDiv({ cls: "owb-pomo-info" });
-          const phaseLabel = pomo.phase === "work" ? "\u4E13\u6CE8\u4E2D" : pomo.phase === "break" ? "\u4F11\u606F\u4E2D" : "\u51C6\u5907\u4E13\u6CE8";
           const clockEl = left.createSpan({ cls: "owb-pomo-clock", text: pomo.formatRemaining() });
           const pMeta = left.createSpan({ cls: "owb-muted owb-meta-row" });
-          pMeta.createSpan({ text: phaseLabel });
-          pMeta.createSpan({ text: `\u4ECA\u65E5 ${stats.sessions} \u4E2A` });
-          pMeta.createSpan({ text: `${stats.minutes} \u5206\u949F` });
+          const phaseSpan = pMeta.createSpan({ text: pomo.getPhaseLabel() });
+          const goalSpan = pMeta.createSpan();
+          const taskSpan = pMeta.createSpan({ cls: "owb-pomo-task-pill" });
           const progress = left.createDiv({ cls: "owb-pomo-progress" });
           const fill = progress.createDiv({ cls: "owb-pomo-progress-fill" });
-          const totalSecs = () => {
-            const mins = pomo.phase === "break" ? Number(this.plugin.settings.pomodoroBreakMinutes) || 5 : Number(this.plugin.settings.pomodoroWorkMinutes) || 25;
-            return Math.max(1, mins * 60);
-          };
-          const paint = () => {
-            clockEl.setText(pomo.formatRemaining());
-            const pct = pomo.phase === "idle" ? 0 : Math.round((1 - pomo.remainingSeconds / totalSecs()) * 100);
-            fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
-            fill.classList.toggle("owb-pomo-progress-idle", pomo.phase === "idle");
-          };
-          paint();
-          this._pomoTimer = window.setInterval(paint, 1e3);
           const right = bar.createDiv({ cls: "owb-pomo-actions" });
-          right.createEl("button", {
+          const mainBtn = right.createEl("button", {
             cls: pomo.phase === "work" && pomo.running ? "" : "mod-cta",
             text: pomo.phase === "idle" ? "\u5F00\u59CB\u4E13\u6CE8" : pomo.running ? "\u6682\u505C" : "\u7EE7\u7EED"
-          }).addEventListener("click", () => {
+          });
+          mainBtn.addEventListener("click", () => {
             const wasIdle = pomo.phase === "idle";
             pomo.togglePause();
             this.plugin.updatePomodoroStatusBar();
             this.render();
             if (wasIdle) this.plugin.openPomodoroFullscreen();
           });
+          const extendBtn = right.createEl("button", { text: "+5m", attr: { title: "\u5F53\u524D\u9636\u6BB5\u5EF6\u65F6 5 \u5206\u949F" } });
+          extendBtn.addEventListener("click", () => {
+            if (pomo.extendMinutes(5)) {
+              this.plugin.updatePomodoroStatusBar();
+              paint();
+            }
+          });
           right.createEl("button", { text: "\u5168\u5C4F" }).addEventListener(
             "click",
             () => this.plugin.openPomodoroFullscreen()
           );
           right.createEl("button", { text: "\u77ED\u4F11" }).addEventListener("click", () => {
-            pomo.startBreak();
+            pomo.startBreak(false);
+            this.plugin.updatePomodoroStatusBar();
+            this.render();
+          });
+          right.createEl("button", { text: "\u957F\u4F11" }).addEventListener("click", () => {
+            pomo.startLongBreak();
             this.plugin.updatePomodoroStatusBar();
             this.render();
           });
@@ -10438,6 +11127,27 @@ var init_workbenchView = __esm({
             this.plugin.updatePomodoroStatusBar();
             this.render();
           });
+          const paint = () => {
+            const cycle = pomo.getCycleInfo();
+            clockEl.setText(pomo.formatRemaining());
+            phaseSpan.setText(pomo.getPhaseLabel());
+            goalSpan.setText(`\u4ECA\u65E5 ${cycle.todaySessions}/${cycle.dailyGoal} \u{1F345} \xB7 ${cycle.todayMinutes} \u5206\u949F`);
+            if (pomo.currentTask) {
+              taskSpan.setText(`\u{1F3AF} ${pomo.currentTask}`);
+              taskSpan.style.display = "";
+            } else {
+              taskSpan.setText("");
+              taskSpan.style.display = "none";
+            }
+            const pct = Math.round(pomo.getProgress() * 100);
+            fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+            fill.classList.toggle("owb-pomo-progress-idle", pomo.phase === "idle");
+            fill.classList.toggle("owb-pomo-progress-break", pomo.phase === "break" || pomo.phase === "longBreak");
+            mainBtn.setText(pomo.phase === "idle" ? "\u5F00\u59CB\u4E13\u6CE8" : pomo.running ? "\u6682\u505C" : "\u7EE7\u7EED");
+            extendBtn.disabled = pomo.phase === "idle";
+          };
+          paint();
+          this._pomoTimer = window.setInterval(paint, 1e3);
         }
         const mainGrid = root.createDiv({ cls: "owb-layout-main" });
         const leftCol = mainGrid.createDiv({ cls: "owb-layout-left" });
@@ -10456,7 +11166,7 @@ var init_workbenchView = __esm({
           const submitTask = async () => {
             const val = qInput.value.trim();
             if (!val) return;
-            const tPath = (0, import_obsidian26.normalizePath)(this.plugin.settings.tasksPath || "vault/\u4EFB\u52A1.md");
+            const tPath = (0, import_obsidian27.normalizePath)(this.plugin.settings.tasksPath || "vault/\u4EFB\u52A1.md");
             try {
               let f = this.app.vault.getAbstractFileByPath(tPath);
               if (!f) {
@@ -10470,10 +11180,10 @@ var init_workbenchView = __esm({
 `);
               qInput.value = "";
               this.invalidateHeat();
-              new import_obsidian26.Notice(`\u5DF2\u6DFB\u52A0\u5230 ${tPath}`);
+              new import_obsidian27.Notice(`\u5DF2\u6DFB\u52A0\u5230 ${tPath}`);
               await this.render();
             } catch (err) {
-              new import_obsidian26.Notice("\u6DFB\u52A0\u5931\u8D25\uFF1A" + err?.message);
+              new import_obsidian27.Notice("\u6DFB\u52A0\u5931\u8D25\uFF1A" + err?.message);
             }
           };
           qInput.addEventListener("keydown", (ev) => {
@@ -10492,12 +11202,12 @@ var init_workbenchView = __esm({
               try {
                 await toggleTaskInFile(this.app, t.file, t.line);
                 this.invalidateHeat();
-                new import_obsidian26.Notice("\u5DF2\u5B8C\u6210");
+                new import_obsidian27.Notice("\u5DF2\u5B8C\u6210");
                 await new Promise((r) => setTimeout(r, 360));
                 await this.render();
               } catch (err) {
                 row.removeClass("done");
-                new import_obsidian26.Notice(`\u66F4\u65B0\u5931\u8D25\uFF1A${err?.message}`);
+                new import_obsidian27.Notice(`\u66F4\u65B0\u5931\u8D25\uFF1A${err?.message}`);
               }
             });
             const rawText = t.text || "";
@@ -10544,6 +11254,44 @@ ${t.file.path}`);
               () => this.app.workspace.getLeaf(false).openFile(item.file)
             );
             li.createSpan({ cls: "owb-muted", text: ` \xB7 ${item.daysAgo} \u5929` });
+          }
+        }
+        const insights = computeVaultInsights(
+          this.app.vault.getMarkdownFiles().map((f) => ({ path: f.path, mtime: f.stat.mtime, basename: f.basename })),
+          { recentDays: 7, staleDays: this.plugin.settings.forgottenDays || 30, limit: 5 }
+        );
+        const insightCard = leftCol.createDiv({ cls: "owb-card owb-insight-card" });
+        const insightHead = insightCard.createDiv({ cls: "owb-card-title-row" });
+        const insightTitle = insightHead.createDiv({ cls: "owb-card-title owb-inline-icon" });
+        (0, import_obsidian27.setIcon)(insightTitle, "radar");
+        insightTitle.createSpan({ text: "\u6D1E\u5BDF\u955C" });
+        insightHead.createSpan({ cls: "owb-muted", text: `${insights.totalNotes} \u7BC7\u7B14\u8BB0` });
+        const insightStats = insightCard.createDiv({ cls: "owb-insight-stats" });
+        const mkPill = (label, val) => {
+          const pill = insightStats.createDiv({ cls: "owb-insight-pill" });
+          pill.createSpan({ cls: "owb-muted", text: label });
+          pill.createSpan({ cls: "owb-insight-pill-val", text: val });
+        };
+        mkPill("\u8FD1 7 \u65E5\u6D3B\u8DC3", `${insights.recentHot.length}`);
+        mkPill("\u6C89\u7761\u5F85\u987E", `${insights.forgotten.length}`);
+        if (insights.attentionByFolder.length) {
+          mkPill("\u7126\u70B9\u76EE\u5F55", `${insights.attentionByFolder[0].folder} (${insights.attentionByFolder[0].pct}%)`);
+        }
+        if (insights.attentionByFolder.length) {
+          const bars = insightCard.createDiv({ cls: "owb-insight-bars" });
+          for (const row of insights.attentionByFolder.slice(0, 4)) {
+            const line = bars.createDiv({ cls: "owb-insight-bar-row" });
+            line.createSpan({ cls: "owb-insight-bar-label", text: row.folder });
+            const track = line.createDiv({ cls: "owb-insight-bar-track" });
+            const fill = track.createDiv({ cls: "owb-insight-bar-fill" });
+            fill.style.width = `${Math.max(4, Math.min(100, row.pct))}%`;
+            line.createSpan({ cls: "owb-muted owb-insight-bar-pct", text: `${row.pct}%` });
+          }
+        }
+        if (insights.suggestions.length) {
+          const tips = insightCard.createEl("ul", { cls: "owb-list owb-insight-tips" });
+          for (const tip of insights.suggestions) {
+            tips.createEl("li", { text: tip });
           }
         }
         const sideCol = mainGrid.createDiv({ cls: "owb-layout-side" });
@@ -10644,7 +11392,7 @@ ${t.file.path}`);
                     this.invalidateHeat();
                     await this.render();
                   } catch (e) {
-                    new import_obsidian26.Notice("\u66F4\u65B0\u5931\u8D25\uFF1A" + e?.message);
+                    new import_obsidian27.Notice("\u66F4\u65B0\u5931\u8D25\uFF1A" + e?.message);
                   }
                 });
                 const a = row.createEl("a", { cls: "owb-link", text: t.text.slice(0, 48) });
@@ -10662,7 +11410,7 @@ ${t.file.path}`);
               await createBase(this.app, "\u65B0\u5EFA\u5DE5\u4F5C\u8868", this.plugin.settings.basesFolder);
               this.render();
             } catch (e) {
-              new import_obsidian26.Notice("\u521B\u5EFA\u5931\u8D25\uFF1A" + e?.message);
+              new import_obsidian27.Notice("\u521B\u5EFA\u5931\u8D25\uFF1A" + e?.message);
             }
           });
           if (!bases.length) {
@@ -10721,9 +11469,9 @@ ${t.file.path}`);
           const strip = root.createDiv({ cls: "owb-quick-links" });
           for (const item of links) {
             strip.createEl("button", { cls: "owb-chip", text: item.label }).addEventListener("click", async () => {
-              const target = this.app.vault.getAbstractFileByPath((0, import_obsidian26.normalizePath)(item.target));
+              const target = this.app.vault.getAbstractFileByPath((0, import_obsidian27.normalizePath)(item.target));
               if (target && target.extension) await this.app.workspace.getLeaf(false).openFile(target);
-              else new import_obsidian26.Notice(`\u672A\u627E\u5230\uFF1A${item.target}`);
+              else new import_obsidian27.Notice(`\u672A\u627E\u5230\uFF1A${item.target}`);
             });
           }
         }
@@ -10867,12 +11615,12 @@ ${t.file.path}`);
 });
 
 // src/modals/gitModals.ts
-var import_obsidian27, BranchModal, DiffModal, RemoteModal;
+var import_obsidian28, BranchModal, DiffModal, RemoteModal;
 var init_gitModals = __esm({
   "src/modals/gitModals.ts"() {
     "use strict";
-    import_obsidian27 = require("obsidian");
-    BranchModal = class extends import_obsidian27.Modal {
+    import_obsidian28 = require("obsidian");
+    BranchModal = class extends import_obsidian28.Modal {
       onCreate;
       constructor(app, onCreate) {
         super(app);
@@ -10894,7 +11642,7 @@ var init_gitModals = __esm({
         const submit = async () => {
           const name = input.value.trim();
           if (!name) {
-            new import_obsidian27.Notice("\u8BF7\u8F93\u5165\u5206\u652F\u540D\u79F0");
+            new import_obsidian28.Notice("\u8BF7\u8F93\u5165\u5206\u652F\u540D\u79F0");
             return;
           }
           okBtn.disabled = true;
@@ -10902,7 +11650,7 @@ var init_gitModals = __esm({
             await this.onCreate(name);
             this.close();
           } catch (err) {
-            new import_obsidian27.Notice(err?.message || String(err));
+            new import_obsidian28.Notice(err?.message || String(err));
             okBtn.disabled = false;
           }
         };
@@ -10916,7 +11664,7 @@ var init_gitModals = __esm({
         this.contentEl.empty();
       }
     };
-    DiffModal = class extends import_obsidian27.Modal {
+    DiffModal = class extends import_obsidian28.Modal {
       diffTitle;
       diffText;
       constructor(app, title, diffText) {
@@ -10942,7 +11690,7 @@ var init_gitModals = __esm({
         this.contentEl.empty();
       }
     };
-    RemoteModal = class extends import_obsidian27.Modal {
+    RemoteModal = class extends import_obsidian28.Modal {
       gitService;
       currentBranch;
       onUpdated;
@@ -10957,7 +11705,7 @@ var init_gitModals = __esm({
         contentEl.empty();
         contentEl.addClass("owb-modal");
         const headingEl = contentEl.createEl("h3", { cls: "owb-inline-icon" });
-        (0, import_obsidian27.setIcon)(headingEl, "globe");
+        (0, import_obsidian28.setIcon)(headingEl, "globe");
         headingEl.createSpan({ text: "Git \u8FDC\u7A0B\u4ED3\u5E93\u914D\u7F6E" });
         const remotes = await this.gitService.listRemotes();
         const listWrap = contentEl.createDiv({ cls: "owb-remote-list" });
@@ -10973,10 +11721,10 @@ var init_gitModals = __esm({
               pushBtn.disabled = true;
               try {
                 await this.gitService.pushSetUpstream(r.name, this.currentBranch);
-                new import_obsidian27.Notice(`\u5DF2\u63A8\u9001\u5E76\u7ED1\u5B9A\u4E0A\u6E38 ${r.name}/${this.currentBranch}`);
+                new import_obsidian28.Notice(`\u5DF2\u63A8\u9001\u5E76\u7ED1\u5B9A\u4E0A\u6E38 ${r.name}/${this.currentBranch}`);
                 if (this.onUpdated) await this.onUpdated();
               } catch (err) {
-                new import_obsidian27.Notice(err?.message || String(err), 6e3);
+                new import_obsidian28.Notice(err?.message || String(err), 6e3);
               } finally {
                 pushBtn.disabled = false;
               }
@@ -10985,11 +11733,11 @@ var init_gitModals = __esm({
             delBtn.addEventListener("click", async () => {
               try {
                 await this.gitService.removeRemote(r.name);
-                new import_obsidian27.Notice(`\u5DF2\u79FB\u9664\u8FDC\u7A0B ${r.name}`);
+                new import_obsidian28.Notice(`\u5DF2\u79FB\u9664\u8FDC\u7A0B ${r.name}`);
                 if (this.onUpdated) await this.onUpdated();
                 await this.onOpen();
               } catch (err) {
-                new import_obsidian27.Notice(err?.message || String(err));
+                new import_obsidian28.Notice(err?.message || String(err));
               }
             });
           }
@@ -11015,17 +11763,17 @@ var init_gitModals = __esm({
           const name = nameInput.value.trim() || "origin";
           const url = urlInput.value.trim();
           if (!url) {
-            new import_obsidian27.Notice("\u8BF7\u8F93\u5165\u8FDC\u7A0B\u4ED3\u5E93 URL");
+            new import_obsidian28.Notice("\u8BF7\u8F93\u5165\u8FDC\u7A0B\u4ED3\u5E93 URL");
             return;
           }
           saveBtn.disabled = true;
           try {
             await this.gitService.setRemote(name, url);
-            new import_obsidian27.Notice(`\u5DF2\u4FDD\u5B58\u8FDC\u7A0B ${name}`);
+            new import_obsidian28.Notice(`\u5DF2\u4FDD\u5B58\u8FDC\u7A0B ${name}`);
             if (this.onUpdated) await this.onUpdated();
             await this.onOpen();
           } catch (err) {
-            new import_obsidian27.Notice(err?.message || String(err));
+            new import_obsidian28.Notice(err?.message || String(err));
           } finally {
             saveBtn.disabled = false;
           }
@@ -11043,16 +11791,16 @@ var gitView_exports = {};
 __export(gitView_exports, {
   GitPanelView: () => GitPanelView
 });
-var import_obsidian28, GitPanelView;
+var import_obsidian29, GitPanelView;
 var init_gitView = __esm({
   "src/views/gitView.ts"() {
     "use strict";
-    import_obsidian28 = require("obsidian");
+    import_obsidian29 = require("obsidian");
     init_constants();
     init_utils();
     init_gitModals();
     init_aiService();
-    GitPanelView = class extends import_obsidian28.ItemView {
+    GitPanelView = class extends import_obsidian29.ItemView {
       plugin;
       commitDraft;
       busy;
@@ -11085,7 +11833,7 @@ var init_gitView = __esm({
           await this.render();
           await this.plugin.updateGitStatusBar();
         } catch (err) {
-          new import_obsidian28.Notice(`${label}\u5931\u8D25\uFF1A${err?.message || String(err)}`, 6e3);
+          new import_obsidian29.Notice(`${label}\u5931\u8D25\uFF1A${err?.message || String(err)}`, 6e3);
         } finally {
           this.busy = false;
         }
@@ -11119,7 +11867,7 @@ var init_gitView = __esm({
             "click",
             () => this.runAction("\u521D\u59CB\u5316\u4ED3\u5E93", async () => {
               await git.initRepo();
-              new import_obsidian28.Notice("\u5DF2\u521D\u59CB\u5316 Git \u4ED3\u5E93");
+              new import_obsidian29.Notice("\u5DF2\u521D\u59CB\u5316 Git \u4ED3\u5E93");
             })
           );
           return;
@@ -11142,7 +11890,7 @@ var init_gitView = __esm({
           if (target && target !== status2.branch) {
             this.runAction("\u5207\u6362\u5206\u652F", async () => {
               await git.checkoutBranch(target);
-              new import_obsidian28.Notice(`\u5DF2\u5207\u6362\u81F3\u5206\u652F ${target}`);
+              new import_obsidian29.Notice(`\u5DF2\u5207\u6362\u81F3\u5206\u652F ${target}`);
             });
           }
         });
@@ -11150,18 +11898,18 @@ var init_gitView = __esm({
           cls: "clickable-icon",
           attr: { "aria-label": "\u65B0\u5EFA\u5206\u652F" }
         });
-        (0, import_obsidian28.setIcon)(newBrBtn, "plus");
+        (0, import_obsidian29.setIcon)(newBrBtn, "plus");
         newBrBtn.addEventListener("click", () => {
           new BranchModal(this.app, async (name) => {
             await git.createBranch(name);
-            new import_obsidian28.Notice(`\u5DF2\u521B\u5EFA\u5E76\u5207\u6362\u81F3 ${name}`);
+            new import_obsidian29.Notice(`\u5DF2\u521B\u5EFA\u5E76\u5207\u6362\u81F3 ${name}`);
             await this.render();
           }).open();
         });
         const btnGroup = topBar.createDiv({ cls: "owb-git-actions" });
         const addIconBtn = (iconName, label, handler) => {
           const b = btnGroup.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
-          (0, import_obsidian28.setIcon)(b, iconName);
+          (0, import_obsidian29.setIcon)(b, iconName);
           b.addEventListener("click", handler);
           return b;
         };
@@ -11176,7 +11924,7 @@ var init_gitView = __esm({
           "\u62C9\u53D6 (Pull)",
           () => this.runAction("Pull", async () => {
             await git.pull();
-            new import_obsidian28.Notice("\u62C9\u53D6\u5B8C\u6210");
+            new import_obsidian29.Notice("\u62C9\u53D6\u5B8C\u6210");
           })
         );
         addIconBtn(
@@ -11184,7 +11932,7 @@ var init_gitView = __esm({
           "\u63A8\u9001 (Push)",
           () => this.runAction("Push", async () => {
             await git.push();
-            new import_obsidian28.Notice("\u63A8\u9001\u5B8C\u6210");
+            new import_obsidian29.Notice("\u63A8\u9001\u5B8C\u6210");
           })
         );
         const metaBar = root.createDiv({ cls: "owb-git-meta" });
@@ -11206,7 +11954,7 @@ var init_gitView = __esm({
               "click",
               () => this.runAction("\u4FDD\u7559\u672C\u5730\u7248\u672C", async () => {
                 await git.resolveConflict(item.path, "ours");
-                new import_obsidian28.Notice(`\u5DF2\u91C7\u7528\u672C\u5730\u7248\u672C\uFF1A${item.path}`);
+                new import_obsidian29.Notice(`\u5DF2\u91C7\u7528\u672C\u5730\u7248\u672C\uFF1A${item.path}`);
               })
             );
             const theirsBtn = ops.createEl("button", { cls: "owb-btn-sm", text: "\u91C7\u7528\u8FDC\u7A0B" });
@@ -11214,7 +11962,7 @@ var init_gitView = __esm({
               "click",
               () => this.runAction("\u91C7\u7528\u8FDC\u7A0B\u7248\u672C", async () => {
                 await git.resolveConflict(item.path, "theirs");
-                new import_obsidian28.Notice(`\u5DF2\u91C7\u7528\u8FDC\u7A0B\u7248\u672C\uFF1A${item.path}`);
+                new import_obsidian29.Notice(`\u5DF2\u91C7\u7528\u8FDC\u7A0B\u7248\u672C\uFF1A${item.path}`);
               })
             );
           }
@@ -11241,9 +11989,9 @@ var init_gitView = __esm({
               const msg = await generateCommitMessage(diff, this.plugin.settings);
               this.commitDraft = msg;
               msgInput.value = msg;
-              new import_obsidian28.Notice("\u5DF2\u751F\u6210 AI \u63D0\u4EA4\u4FE1\u606F");
+              new import_obsidian29.Notice("\u5DF2\u751F\u6210 AI \u63D0\u4EA4\u4FE1\u606F");
             } catch (err) {
-              new import_obsidian28.Notice(`AI \u751F\u6210\u5931\u8D25\uFF1A${err?.message || String(err)}`, 6e3);
+              new import_obsidian29.Notice(`AI \u751F\u6210\u5931\u8D25\uFF1A${err?.message || String(err)}`, 6e3);
             } finally {
               aiBtn.disabled = false;
               aiBtn.setText("\u2728 AI \u6458\u8981");
@@ -11262,7 +12010,7 @@ var init_gitView = __esm({
             if (!status2.staged.length) await git.stageAll();
             await git.commit(resolveMessage());
             this.commitDraft = "";
-            new import_obsidian28.Notice("Git \u63D0\u4EA4\u6210\u529F");
+            new import_obsidian29.Notice("Git \u63D0\u4EA4\u6210\u529F");
           })
         );
         syncBtn.addEventListener(
@@ -11278,9 +12026,9 @@ var init_gitView = __esm({
             if (st.upstream) {
               await git.pull();
               await git.push();
-              new import_obsidian28.Notice("\u5DF2\u5B8C\u6210\u63D0\u4EA4\u3001\u62C9\u53D6\u4E0E\u63A8\u9001");
+              new import_obsidian29.Notice("\u5DF2\u5B8C\u6210\u63D0\u4EA4\u3001\u62C9\u53D6\u4E0E\u63A8\u9001");
             } else {
-              new import_obsidian28.Notice("\u5DF2\u5B8C\u6210\u672C\u5730\u63D0\u4EA4\uFF08\u672A\u914D\u7F6E\u8FDC\u7A0B\u5206\u652F\uFF0C\u8DF3\u8FC7\u63A8\u9001\uFF09");
+              new import_obsidian29.Notice("\u5DF2\u5B8C\u6210\u672C\u5730\u63D0\u4EA4\uFF08\u672A\u914D\u7F6E\u8FDC\u7A0B\u5206\u652F\uFF0C\u8DF3\u8FC7\u63A8\u9001\uFF09");
             }
           })
         );
@@ -11296,7 +12044,7 @@ var init_gitView = __esm({
             "click",
             () => this.runAction("Stash \u6682\u5B58", async () => {
               await git.stashPush(`owb-stash ${formatDate(/* @__PURE__ */ new Date(), "MM-DD HH:mm")}`);
-              new import_obsidian28.Notice("\u5DF2\u5C06\u5F53\u524D\u5DE5\u4F5C\u533A\u5B58\u5165 Stash");
+              new import_obsidian29.Notice("\u5DF2\u5C06\u5F53\u524D\u5DE5\u4F5C\u533A\u5B58\u5165 Stash");
             })
           );
           if (!stashes.length) {
@@ -11312,7 +12060,7 @@ var init_gitView = __esm({
                 "click",
                 () => this.runAction("\u5F39\u51FA Stash", async () => {
                   await git.stashPop(st.ref);
-                  new import_obsidian28.Notice(`\u5DF2\u5F39\u51FA ${st.ref}`);
+                  new import_obsidian29.Notice(`\u5DF2\u5F39\u51FA ${st.ref}`);
                 })
               );
               const dropBtn = ops.createEl("button", { cls: "owb-btn-sm", text: "\u5220" });
@@ -11320,7 +12068,7 @@ var init_gitView = __esm({
                 "click",
                 () => this.runAction("\u5220\u9664 Stash", async () => {
                   await git.stashDrop(st.ref);
-                  new import_obsidian28.Notice(`\u5DF2\u5220\u9664 ${st.ref}`);
+                  new import_obsidian29.Notice(`\u5DF2\u5220\u9664 ${st.ref}`);
                 })
               );
             }
@@ -11343,7 +12091,7 @@ var init_gitView = __esm({
                 const diff = await git.getCommitDiff(entry.hash);
                 new DiffModal(this.app, `Commit ${entry.hash} \xB7 ${entry.subject}`, diff).open();
               } catch (err) {
-                new import_obsidian28.Notice(err?.message || String(err));
+                new import_obsidian29.Notice(err?.message || String(err));
               }
             });
           }
@@ -11393,7 +12141,7 @@ var init_gitView = __esm({
           });
           const ops = row.createDiv({ cls: "owb-git-file-ops" });
           const diffBtn = ops.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "\u67E5\u770B Diff" } });
-          (0, import_obsidian28.setIcon)(diffBtn, "file-diff");
+          (0, import_obsidian29.setIcon)(diffBtn, "file-diff");
           diffBtn.addEventListener("click", async () => {
             const diff = await git.getDiff(item.path, isStaged).catch((e) => e.message);
             new DiffModal(this.app, `${isStaged ? "Staged " : ""}Diff \xB7 ${item.path}`, diff).open();
@@ -11402,7 +12150,7 @@ var init_gitView = __esm({
             cls: "clickable-icon",
             attr: { "aria-label": isStaged ? "\u53D6\u6D88\u6682\u5B58" : "\u6682\u5B58\u6587\u4EF6" }
           });
-          (0, import_obsidian28.setIcon)(toggleBtn, isStaged ? "minus" : "plus");
+          (0, import_obsidian29.setIcon)(toggleBtn, isStaged ? "minus" : "plus");
           toggleBtn.addEventListener(
             "click",
             () => this.runAction(
@@ -11412,7 +12160,7 @@ var init_gitView = __esm({
           );
           if (!isStaged) {
             const discardBtn = ops.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "\u4E22\u5F03\u66F4\u6539" } });
-            (0, import_obsidian28.setIcon)(discardBtn, "undo-2");
+            (0, import_obsidian29.setIcon)(discardBtn, "undo-2");
             discardBtn.addEventListener(
               "click",
               () => this.runAction("\u4E22\u5F03\u66F4\u6539", () => git.discardFile(item.path, item.status === "??"))
@@ -11429,12 +12177,12 @@ var legacyRedirect_exports = {};
 __export(legacyRedirect_exports, {
   LegacyRedirectView: () => LegacyRedirectView
 });
-var import_obsidian29, LegacyRedirectView;
+var import_obsidian30, LegacyRedirectView;
 var init_legacyRedirect = __esm({
   "src/views/legacyRedirect.ts"() {
     "use strict";
-    import_obsidian29 = require("obsidian");
-    LegacyRedirectView = class extends import_obsidian29.ItemView {
+    import_obsidian30 = require("obsidian");
+    LegacyRedirectView = class extends import_obsidian30.ItemView {
       plugin;
       _viewType;
       _label;
@@ -11664,6 +12412,129 @@ function formatWrongCalloutMarkdown(title, wrongQuestions, dateStr) {
   });
   return lines.join("\n") + "\n";
 }
+function escapeHtmlAttr(v) {
+  return String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function safeJsonForScript(data) {
+  return JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+}
+function renderStandaloneQuizHtml(questions, opts = {}) {
+  const title = escapeHtmlAttr(opts.title || "\u77E5\u8BC6\u81EA\u6D4B \xB7 Quiz");
+  const desc = escapeHtmlAttr(opts.description || "\u96F6\u4F9D\u8D56\u5355\u6587\u4EF6\u4E92\u52A8\u9898\u5E93\uFF08\u8BB0\u5F55\u4FDD\u5B58\u4E8E localStorage\uFF0C\u79BB\u7EBF\u53EF\u7528\uFF09");
+  const normalized = questions.map((q, idx) => {
+    const entries = Object.entries(q.options || {}).sort((a, b) => a[0].localeCompare(b[0]));
+    const answers = (q.ansList || []).map((k) => String(k).toUpperCase());
+    const isCard = q.type === "flashcard" || entries.length === 0;
+    const options = entries.map(([k, text]) => ({ key: k.toUpperCase(), text: String(text) }));
+    if (isCard) {
+      options.push({ key: "A", text: q.back || "(\u65E0\u80CC\u9762\u5185\u5BB9)" });
+    }
+    return {
+      id: q.id || `q-${idx + 1}`,
+      type: q.type,
+      question: q.stem || "",
+      options,
+      answer: isCard ? "A" : answers[0] || "A",
+      answers: isCard ? ["A"] : answers,
+      explain: q.explain || ""
+    };
+  });
+  const payload = safeJsonForScript(normalized);
+  return `<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+:root{--primary:#1677ff;--success:#52c41a;--error:#ff4d4f;--text:rgba(0,0,0,.88);--text-2:rgba(0,0,0,.65);--border:#d9d9d9;--bg:#f5f5f5;--card:#fff;--radius:8px}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"]{--primary:#1668dc;--text:rgba(255,255,255,.88);--text-2:rgba(255,255,255,.65);--border:#424242;--bg:#141414;--card:#1f1f1f}}
+:root[data-theme="dark"]{--primary:#1668dc;--text:rgba(255,255,255,.88);--text-2:rgba(255,255,255,.65);--border:#424242;--bg:#141414;--card:#1f1f1f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;line-height:1.55}
+.wrap{max-width:860px;margin:0 auto;padding:20px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.stat-v{font-size:22px;font-weight:600;margin-top:4px}.muted{color:var(--text-2);font-size:13px}
+.opt{display:block;width:100%;text-align:left;padding:10px 12px;margin:6px 0;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);cursor:pointer}
+.opt.ok{border-color:var(--success)}.opt.bad{border-color:var(--error)}
+.btn{padding:6px 14px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);cursor:pointer}
+.btn-p{background:var(--primary);border-color:var(--primary);color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div><h2 style="margin:0">${title}</h2><div class="muted">${desc}</div></div>
+    <button class="btn" id="themeBtn" type="button">\u5207\u6362\u4EAE/\u6697</button>
+  </div>
+  <div class="stats">
+    <div class="card"><div class="muted">\u7D2F\u8BA1\u6B21\u6570</div><div class="stat-v" id="sAttempts">0</div></div>
+    <div class="card"><div class="muted">\u5386\u53F2\u6700\u9AD8</div><div class="stat-v" id="sBest">0%</div></div>
+    <div class="card"><div class="muted">\u5E73\u5747\u5F97\u5206</div><div class="stat-v" id="sAvg">0%</div></div>
+    <div class="card"><div class="muted">\u9898\u91CF</div><div class="stat-v" id="sCount">0</div></div>
+  </div>
+  <div class="card" id="quizBox"></div>
+</div>
+<script>
+const QUESTIONS = ${payload};
+const KEY = "owb_quiz_hist_" + location.pathname;
+const loadHist = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
+const saveHist = (h) => localStorage.setItem(KEY, JSON.stringify(h.slice(-20)));
+function renderStats(){
+  const h = loadHist();
+  document.getElementById("sAttempts").textContent = String(h.length);
+  document.getElementById("sCount").textContent = String(QUESTIONS.length);
+  const best = h.length ? Math.max(...h.map(x => x.pct)) : 0;
+  const avg = h.length ? Math.round(h.reduce((a,b) => a + b.pct, 0) / h.length) : 0;
+  document.getElementById("sBest").textContent = best + "%";
+  document.getElementById("sAvg").textContent = avg + "%";
+}
+let idx = 0, right = 0, answered = false;
+function renderQ(){
+  const box = document.getElementById("quizBox");
+  if (!QUESTIONS.length) { box.textContent = "\u6682\u65E0\u9898\u76EE"; return; }
+  if (idx >= QUESTIONS.length) {
+    const pct = Math.round((right / QUESTIONS.length) * 100);
+    const h = loadHist(); h.push({ at: Date.now(), pct, right, total: QUESTIONS.length }); saveHist(h); renderStats();
+    box.replaceChildren();
+    const h3 = document.createElement("h3"); h3.textContent = "\u5DF2\u5B8C\u6210\uFF1A" + right + " / " + QUESTIONS.length + "\uFF08" + pct + "%\uFF09";
+    const btn = document.createElement("button"); btn.className = "btn btn-p"; btn.textContent = "\u91CD\u65B0\u4F5C\u7B54";
+    btn.onclick = () => { idx = 0; right = 0; answered = false; renderQ(); };
+    box.append(h3, btn); return;
+  }
+  const q = QUESTIONS[idx]; answered = false; box.replaceChildren();
+  const meta = document.createElement("div"); meta.className = "muted"; meta.textContent = "\u7B2C " + (idx + 1) + " / " + QUESTIONS.length + " \u9898";
+  const p = document.createElement("p"); p.style.fontWeight = "600"; p.textContent = q.question;
+  const fb = document.createElement("div"); fb.className = "muted"; fb.style.marginTop = "8px";
+  box.append(meta, p);
+  q.options.forEach(o => {
+    const b = document.createElement("button"); b.className = "opt"; b.textContent = o.key + ". " + o.text;
+    b.onclick = () => {
+      if (answered) return; answered = true;
+      const ansList = Array.isArray(q.answers) && q.answers.length ? q.answers : [q.answer];
+      const ok = ansList.includes(o.key);
+      if (ok) { b.classList.add("ok"); right++; fb.textContent = "\u56DE\u7B54\u6B63\u786E\uFF01" + (q.explain ? " " + q.explain : ""); }
+      else { b.classList.add("bad"); fb.textContent = "\u6B63\u786E\u7B54\u6848\uFF1A" + ansList.join(" / ") + (q.explain ? " \xB7 " + q.explain : ""); }
+      const next = document.createElement("button"); next.className = "btn btn-p"; next.style.marginTop = "10px";
+      next.textContent = idx + 1 >= QUESTIONS.length ? "\u67E5\u770B\u7ED3\u679C" : "\u4E0B\u4E00\u9898";
+      next.onclick = () => { idx++; renderQ(); };
+      box.append(next);
+    };
+    box.append(b);
+  });
+  box.append(fb);
+}
+document.getElementById("themeBtn").onclick = () => {
+  const cur = document.documentElement.getAttribute("data-theme");
+  document.documentElement.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+};
+renderStats(); renderQ();
+</script>
+</body>
+</html>`;
+}
 var crypto3, FRONTMATTER_RE2, QUESTION_SPLIT_RE, OPTION_RE, META_LINE_RE;
 var init_quizEngine = __esm({
   "src/services/quizEngine.ts"() {
@@ -11681,14 +12552,14 @@ var quizView_exports = {};
 __export(quizView_exports, {
   QuizModal: () => QuizModal
 });
-var import_obsidian30, QuizModal;
+var import_obsidian31, QuizModal;
 var init_quizView = __esm({
   "src/views/quizView.ts"() {
     "use strict";
-    import_obsidian30 = require("obsidian");
+    import_obsidian31 = require("obsidian");
     init_utils();
     init_quizEngine();
-    QuizModal = class extends import_obsidian30.Modal {
+    QuizModal = class extends import_obsidian31.Modal {
       plugin;
       selectedFilePath;
       parsed;
@@ -11747,7 +12618,7 @@ var init_quizView = __esm({
         }
         const head = root.createDiv({ cls: "owb-quiz-head" });
         const quizHeadEl = head.createEl("h2", { cls: "owb-inline-icon" });
-        (0, import_obsidian30.setIcon)(quizHeadEl, "flask-conical");
+        (0, import_obsidian31.setIcon)(quizHeadEl, "flask-conical");
         quizHeadEl.createSpan({ text: "\u77E5\u8BC6\u81EA\u6D4B\u4E0E SM-2 \u9519\u9898\u590D\u4E60" });
         const pickerRow = head.createDiv({ cls: "owb-quiz-picker" });
         const select = pickerRow.createEl("select", { cls: "owb-select" });
@@ -11767,7 +12638,7 @@ var init_quizView = __esm({
           this.session = null;
           await this.loadSelectedBank(this.selectedFilePath);
           this.renderStage(root);
-          new import_obsidian30.Notice("\u9898\u5E93\u5DF2\u91CD\u65B0\u52A0\u8F7D");
+          new import_obsidian31.Notice("\u9898\u5E93\u5DF2\u91CD\u65B0\u52A0\u8F7D");
         });
         if (this.selectedFilePath && !this.parsed) {
           await this.loadSelectedBank(this.selectedFilePath);
@@ -11850,7 +12721,7 @@ var init_quizView = __esm({
         startAll.disabled = !filtered.length;
         startAll.addEventListener("click", () => this.startSession(filtered, "all"));
         const startFlash = btns.createEl("button", { cls: "owb-btn-icon" });
-        (0, import_obsidian30.setIcon)(startFlash, "layers");
+        (0, import_obsidian31.setIcon)(startFlash, "layers");
         startFlash.createSpan({ text: `\u95EA\u5361\u7FFB\u9762\u8BB0\u5FC6 (${filtered.length} \u5F20)` });
         startFlash.disabled = !filtered.length;
         startFlash.addEventListener("click", () => this.startSession(filtered, "flashcard"));
@@ -11867,6 +12738,11 @@ var init_quizView = __esm({
           const exportWrong = btns.createEl("button", { text: "\u5BFC\u51FA\u9519\u9898\u590D\u76D8\u7B14\u8BB0" });
           exportWrong.addEventListener("click", () => this.exportWrongNote(dueList));
         }
+        const exportHtmlBtn = btns.createEl("button", { cls: "owb-btn-icon" });
+        (0, import_obsidian31.setIcon)(exportHtmlBtn, "file-code-2");
+        exportHtmlBtn.createSpan({ text: "\u5BFC\u51FA\u4E92\u52A8 HTML \u9898\u5E93" });
+        exportHtmlBtn.disabled = !filtered.length;
+        exportHtmlBtn.addEventListener("click", () => this.exportStandaloneHtml(filtered));
       }
       startSession(list, mode) {
         const queue = this.plugin.settings.quizShuffleQuestions ? shuffleArray(list) : list.slice();
@@ -12079,7 +12955,7 @@ var init_quizView = __esm({
         });
       }
       async exportWrongNote(wrongQuestions) {
-        const targetPath = (0, import_obsidian30.normalizePath)(this.plugin.settings.quizWrongExportPath || "notes/\u9519\u9898\u590D\u76D8.md");
+        const targetPath = (0, import_obsidian31.normalizePath)(this.plugin.settings.quizWrongExportPath || "notes/\u9519\u9898\u590D\u76D8.md");
         const callout = formatWrongCalloutMarkdown(
           this.parsed.meta.title,
           wrongQuestions,
@@ -12101,10 +12977,41 @@ ${callout}`);
 
 ${callout}`);
         }
-        new import_obsidian30.Notice(`\u5DF2\u5199\u5165 ${wrongQuestions.length} \u9053\u9519\u9898\u5230 ${targetPath}`);
+        new import_obsidian31.Notice(`\u5DF2\u5199\u5165 ${wrongQuestions.length} \u9053\u9519\u9898\u5230 ${targetPath}`);
+      }
+      async exportStandaloneHtml(questions) {
+        if (!questions.length) {
+          new import_obsidian31.Notice("\u5F53\u524D\u6CA1\u6709\u53EF\u5BFC\u51FA\u7684\u9898\u76EE");
+          return;
+        }
+        const meta = this.parsed?.meta || { title: "\u77E5\u8BC6\u81EA\u6D4B", desc: "\u79BB\u7EBF\u5355\u6587\u4EF6\u4E92\u52A8\u9898\u5E93" };
+        const safeName = String(meta.title || "quiz").replace(/[\\/:*?"<>|]/g, "-").trim() || "quiz";
+        const baseDir = (0, import_obsidian31.normalizePath)(this.plugin.settings.quizExportFolder || "exports/quiz");
+        const targetPath = (0, import_obsidian31.normalizePath)(`${baseDir}/${safeName}.html`);
+        const html = renderStandaloneQuizHtml(questions, {
+          title: meta.title,
+          description: meta.desc
+        });
+        if (baseDir && !this.app.vault.getAbstractFileByPath(baseDir)) {
+          const parts = baseDir.split("/");
+          let acc = "";
+          for (const part of parts) {
+            acc = acc ? `${acc}/${part}` : part;
+            if (!this.app.vault.getAbstractFileByPath(acc)) {
+              await this.app.vault.createFolder(acc);
+            }
+          }
+        }
+        const existing = this.app.vault.getAbstractFileByPath(targetPath);
+        if (existing && !existing.children) {
+          await this.app.vault.modify(existing, html);
+        } else {
+          await this.app.vault.create(targetPath, html);
+        }
+        new import_obsidian31.Notice(`\u5DF2\u5BFC\u51FA\u79BB\u7EBF\u4E92\u52A8 HTML\uFF08${questions.length} \u9898\uFF09\uFF1A${targetPath}`);
       }
       _handleKeyDown(evt) {
-        if (!this.containerEl.isShown() || !this.session || this.session.finished) return;
+        if (!this.modalEl?.isConnected || !this.session || this.session.finished) return;
         const tag = evt.target?.tagName;
         if (tag && ["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
         const q = this.session.queue[this.session.idx];
@@ -12144,38 +13051,40 @@ var quickCaptureModal_exports = {};
 __export(quickCaptureModal_exports, {
   QuickCaptureModal: () => QuickCaptureModal
 });
-var import_obsidian31, lastSavedTags, QuickCaptureModal;
+var import_obsidian32, lastSavedTags, QuickCaptureModal;
 var init_quickCaptureModal = __esm({
   "src/modals/quickCaptureModal.ts"() {
     "use strict";
-    import_obsidian31 = require("obsidian");
+    import_obsidian32 = require("obsidian");
     init_utils();
     lastSavedTags = [];
-    QuickCaptureModal = class extends import_obsidian31.Modal {
+    QuickCaptureModal = class extends import_obsidian32.Modal {
       plugin;
       selectedTags;
       targetMode;
-      constructor(app, plugin) {
+      initialText;
+      constructor(app, plugin, initialText = "") {
         super(app);
         this.plugin = plugin;
         this.selectedTags = new Set(lastSavedTags);
         this.targetMode = "inbox";
+        this.initialText = initialText;
       }
       resolveTargetPath() {
         if (this.targetMode === "daily") {
           const folder = String(this.plugin.settings.dailyFolder || "vault/\u65E5\u8BB0").replace(/^\/+|\/+$/g, "");
           const fmt = String(this.plugin.settings.dailyDateFormat || "YYYY-MM-DD");
           const name = formatDate(/* @__PURE__ */ new Date(), fmt);
-          return (0, import_obsidian31.normalizePath)(folder ? `${folder}/${name}.md` : `${name}.md`);
+          return (0, import_obsidian32.normalizePath)(folder ? `${folder}/${name}.md` : `${name}.md`);
         }
-        return (0, import_obsidian31.normalizePath)(String(this.plugin.settings.inboxPath || "inbox.md"));
+        return (0, import_obsidian32.normalizePath)(String(this.plugin.settings.inboxPath || "inbox.md"));
       }
       onOpen() {
         const { contentEl } = this;
         contentEl.empty();
         contentEl.addClass("owb-modal");
         const headingEl = contentEl.createEl("h3", { cls: "owb-inline-icon" });
-        (0, import_obsidian31.setIcon)(headingEl, "zap");
+        (0, import_obsidian32.setIcon)(headingEl, "zap");
         headingEl.createSpan({ text: "\u5FEB\u901F\u95EA\u5FF5" });
         const targetRow = contentEl.createDiv({ cls: "owb-tag-row" });
         const inboxChip = targetRow.createEl("button", {
@@ -12207,13 +13116,17 @@ var init_quickCaptureModal = __esm({
             placeholder: "\u8F93\u5165\u7075\u611F\u3001\u5F85\u529E\u6216\u6458\u5F55...\uFF08Ctrl/Cmd+Enter \u4FDD\u5B58\uFF0CCtrl/Cmd+Shift+Enter \u8FDE\u8BB0\u4E0B\u4E00\u6761\uFF09"
           }
         });
-        try {
-          const leaf = this.app.workspace.getMostRecentLeaf();
-          const sel = leaf?.view?.editor?.getSelection?.();
-          if (typeof sel === "string" && sel.trim()) {
-            textarea.value = sel.trim();
+        if (this.initialText && this.initialText.trim()) {
+          textarea.value = this.initialText.trim();
+        } else {
+          try {
+            const leaf = this.app.workspace.getMostRecentLeaf();
+            const sel = leaf?.view?.editor?.getSelection?.();
+            if (typeof sel === "string" && sel.trim()) {
+              textarea.value = sel.trim();
+            }
+          } catch {
           }
-        } catch {
         }
         const tagRow = contentEl.createDiv({ cls: "owb-tag-row" });
         for (const tag of ["#\u95EA\u5FF5", "#\u5F85\u6574\u7406", "#\u91CD\u8981", "#\u7075\u611F", "#\u5F85\u529E"]) {
@@ -12240,7 +13153,7 @@ var init_quickCaptureModal = __esm({
         const doSave = async (keepOpen) => {
           const raw = textarea.value.trim();
           if (!raw) {
-            new import_obsidian31.Notice("\u8BF7\u8F93\u5165\u95EA\u5FF5\u5185\u5BB9");
+            new import_obsidian32.Notice("\u8BF7\u8F93\u5165\u95EA\u5FF5\u5185\u5BB9");
             return;
           }
           submitBtn.disabled = true;
@@ -12248,7 +13161,7 @@ var init_quickCaptureModal = __esm({
           try {
             lastSavedTags = [...this.selectedTags];
             await this.saveCapture(raw);
-            new import_obsidian31.Notice(`\u5DF2\u4FDD\u5B58\u5230 ${this.resolveTargetPath()}`);
+            new import_obsidian32.Notice(`\u5DF2\u4FDD\u5B58\u5230 ${this.resolveTargetPath()}`);
             if (keepOpen) {
               textarea.value = "";
               submitBtn.disabled = false;
@@ -12258,7 +13171,7 @@ var init_quickCaptureModal = __esm({
               this.close();
             }
           } catch (err) {
-            new import_obsidian31.Notice(`\u4FDD\u5B58\u5931\u8D25\uFF1A${err?.message || err}`);
+            new import_obsidian32.Notice(`\u4FDD\u5B58\u5931\u8D25\uFF1A${err?.message || err}`);
             submitBtn.disabled = false;
             nextBtn.disabled = false;
           }
@@ -12334,7 +13247,7 @@ ${line}
           );
           const a = answers && answers.area;
           if (!a || a.confidence == null || a.confidence < floorNum) return;
-          new import_obsidian31.Notice(`\u51B3\u7B56\u5EFA\u8BAE\uFF1A\u5F52\u5165\u300C${a.value}\u300D\uFF08\u7F6E\u4FE1\u5EA6 ${(a.confidence * 100).toFixed(0)}%\uFF09`, 6e3);
+          new import_obsidian32.Notice(`\u51B3\u7B56\u5EFA\u8BAE\uFF1A\u5F52\u5165\u300C${a.value}\u300D\uFF08\u7F6E\u4FE1\u5EA6 ${(a.confidence * 100).toFixed(0)}%\uFF09`, 6e3);
         } catch (e) {
           console.debug("[workbench] \u51B3\u7B56\u5F52\u7C7B\u8DF3\u8FC7:", e?.message);
         }
@@ -12351,14 +13264,14 @@ var aiQuizModal_exports = {};
 __export(aiQuizModal_exports, {
   AIQuizModal: () => AIQuizModal
 });
-var import_obsidian32, AIQuizModal;
+var import_obsidian33, AIQuizModal;
 var init_aiQuizModal = __esm({
   "src/modals/aiQuizModal.ts"() {
     "use strict";
-    import_obsidian32 = require("obsidian");
+    import_obsidian33 = require("obsidian");
     init_aiService();
     init_editorExtensions();
-    AIQuizModal = class extends import_obsidian32.Modal {
+    AIQuizModal = class extends import_obsidian33.Modal {
       plugin;
       constructor(app, plugin) {
         super(app);
@@ -12369,7 +13282,7 @@ var init_aiQuizModal = __esm({
         contentEl.empty();
         contentEl.addClass("owb-modal");
         const headingEl = contentEl.createEl("h3", { cls: "owb-inline-icon" });
-        (0, import_obsidian32.setIcon)(headingEl, "sparkles");
+        (0, import_obsidian33.setIcon)(headingEl, "sparkles");
         headingEl.createSpan({ text: "AI \u4ECE\u7B14\u8BB0\u81EA\u52A8\u51FA\u9898" });
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile) {
@@ -12381,7 +13294,7 @@ var init_aiQuizModal = __esm({
           text: `\u6E90\u7B14\u8BB0\uFF1A${activeFile.path} \xB7 \u6A21\u578B\uFF1A${this.plugin.settings.aiModel}`
         });
         const folder = (this.plugin.settings.quizFolder || "notes").replace(/^\/+|\/+$/g, "");
-        const defaultOut = (0, import_obsidian32.normalizePath)(`${folder}/${activeFile.basename}-\u81EA\u6D4B\u9898\u5E93.md`);
+        const defaultOut = (0, import_obsidian33.normalizePath)(`${folder}/${activeFile.basename}-\u81EA\u6D4B\u9898\u5E93.md`);
         contentEl.createEl("label", { cls: "owb-muted owb-label-block", text: "\u8F93\u51FA\u9898\u5E93\u8DEF\u5F84" });
         const pathInput = contentEl.createEl("input", {
           cls: "owb-input",
@@ -12398,7 +13311,7 @@ var init_aiQuizModal = __esm({
         cancelBtn.addEventListener("click", () => this.close());
         const genBtn = actions.createEl("button", { cls: "mod-cta", text: "\u5F00\u59CB\u751F\u6210\u9898\u5E93" });
         genBtn.addEventListener("click", async () => {
-          const outPath = (0, import_obsidian32.normalizePath)(pathInput.value.trim() || defaultOut);
+          const outPath = (0, import_obsidian33.normalizePath)(pathInput.value.trim() || defaultOut);
           const count = Math.max(1, Math.min(20, Number.parseInt(countInput.value, 10) || 5));
           genBtn.disabled = true;
           genBtn.setText("\u6B63\u5728\u751F\u6210...");
@@ -12420,179 +13333,19 @@ var init_aiQuizModal = __esm({
             } else {
               await this.app.vault.create(outPath, md);
             }
-            new import_obsidian32.Notice(`\u5DF2\u751F\u6210\u81EA\u6D4B\u9898\u5E93\uFF1A${outPath}`);
+            new import_obsidian33.Notice(`\u5DF2\u751F\u6210\u81EA\u6D4B\u9898\u5E93\uFF1A${outPath}`);
             this.close();
             if (this.plugin.isFeatureEnabled("quizEngine")) {
               await this.plugin.activateQuizView(outPath);
             }
           } catch (err) {
-            new import_obsidian32.Notice(`AI \u51FA\u9898\u5931\u8D25\uFF1A${err?.message}`, 7e3);
+            new import_obsidian33.Notice(`AI \u51FA\u9898\u5931\u8D25\uFF1A${err?.message}`, 7e3);
             genBtn.disabled = false;
             genBtn.setText("\u5F00\u59CB\u751F\u6210\u9898\u5E93");
           }
         });
       }
       onClose() {
-        this.contentEl.empty();
-      }
-    };
-  }
-});
-
-// src/modals/pomodoroFullscreen.ts
-var pomodoroFullscreen_exports = {};
-__export(pomodoroFullscreen_exports, {
-  PomodoroFullscreen: () => PomodoroFullscreen
-});
-var import_obsidian33, PomodoroFullscreen;
-var init_pomodoroFullscreen = __esm({
-  "src/modals/pomodoroFullscreen.ts"() {
-    "use strict";
-    import_obsidian33 = require("obsidian");
-    PomodoroFullscreen = class extends import_obsidian33.Modal {
-      plugin;
-      _raf;
-      _lastPhase;
-      _lastRunning;
-      _keydown;
-      clockEl;
-      phaseEl;
-      metaEl;
-      mainBtn;
-      constructor(app, plugin) {
-        super(app);
-        this.plugin = plugin;
-        this._raf = null;
-        this._lastPhase = "";
-        this._lastRunning = null;
-        this._keydown = null;
-      }
-      onOpen() {
-        const { contentEl, modalEl, containerEl } = this;
-        contentEl.empty();
-        contentEl.addClass("owb-fs-pomo");
-        modalEl.addClass("owb-fs-modal");
-        if (containerEl) containerEl.addClass("owb-fs-container");
-        const wrap = contentEl.createDiv({ cls: "owb-fs-wrap" });
-        const ring = wrap.createDiv({ cls: "owb-fs-ring" });
-        const SVG = 320;
-        const r = 142;
-        const c = 2 * Math.PI * r;
-        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-        svg.setAttribute("viewBox", `0 0 ${SVG} ${SVG}`);
-        svg.setAttribute("class", "owb-fs-svg");
-        const track = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        track.setAttribute("cx", String(SVG / 2));
-        track.setAttribute("cy", String(SVG / 2));
-        track.setAttribute("r", String(r));
-        track.setAttribute("class", "owb-fs-track");
-        const fill = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        fill.setAttribute("cx", String(SVG / 2));
-        fill.setAttribute("cy", String(SVG / 2));
-        fill.setAttribute("r", String(r));
-        fill.setAttribute("class", "owb-fs-fill");
-        fill.style.strokeDasharray = String(c);
-        fill.style.strokeDashoffset = "0";
-        svg.appendChild(track);
-        svg.appendChild(fill);
-        ring.appendChild(svg);
-        const center = ring.createDiv({ cls: "owb-fs-center" });
-        this.clockEl = center.createDiv({ cls: "owb-fs-clock", text: "25:00" });
-        this.phaseEl = center.createDiv({ cls: "owb-fs-phase", text: "\u51C6\u5907\u4E13\u6CE8" });
-        this.metaEl = wrap.createDiv({ cls: "owb-fs-meta" });
-        const actions = wrap.createDiv({ cls: "owb-fs-actions" });
-        this.mainBtn = actions.createEl("button", { cls: "mod-cta owb-fs-btn" });
-        this._renderMainBtn("play", "\u5F00\u59CB\u4E13\u6CE8");
-        this.mainBtn.addEventListener("click", () => this._toggleAndSync(c, r));
-        const breakBtn = actions.createEl("button", { cls: "owb-fs-btn" });
-        (0, import_obsidian33.setIcon)(breakBtn, "coffee");
-        breakBtn.createSpan({ text: "\u77ED\u4F11" });
-        breakBtn.addEventListener("click", () => {
-          this.plugin.pomodoro.startBreak();
-          this.plugin.updatePomodoroStatusBar();
-          this.plugin.refreshWorkbenchViews();
-          this._paint(c, r);
-          this._pulse();
-        });
-        const resetBtn = actions.createEl("button", { cls: "owb-fs-btn" });
-        (0, import_obsidian33.setIcon)(resetBtn, "rotate-ccw");
-        resetBtn.createSpan({ text: "\u91CD\u7F6E" });
-        resetBtn.addEventListener("click", () => {
-          this.plugin.pomodoro.reset();
-          this.plugin.updatePomodoroStatusBar();
-          this.plugin.refreshWorkbenchViews();
-          this._paint(c, r);
-          this._pulse();
-        });
-        const closeBtn = actions.createEl("button", { cls: "owb-fs-btn owb-fs-quiet" });
-        (0, import_obsidian33.setIcon)(closeBtn, "minimize-2");
-        closeBtn.createSpan({ text: "\u9000\u51FA\u5168\u5C4F" });
-        closeBtn.addEventListener("click", () => this.close());
-        this._keydown = (ev) => {
-          if (ev.key === " " || ev.code === "Space") {
-            ev.preventDefault();
-            this._toggleAndSync(c, r);
-          }
-        };
-        document.addEventListener("keydown", this._keydown);
-        wrap.classList.add("owb-fs-enter");
-        this._paint(c, r);
-        this._raf = window.setInterval(() => this._paint(c, r), 500);
-      }
-      _renderMainBtn(iconName, label) {
-        this.mainBtn.empty();
-        (0, import_obsidian33.setIcon)(this.mainBtn, iconName);
-        this.mainBtn.createSpan({ text: label });
-      }
-      _toggleAndSync(circumference, r) {
-        this.plugin.pomodoro.togglePause();
-        this.plugin.updatePomodoroStatusBar();
-        this.plugin.refreshWorkbenchViews();
-        this._paint(circumference, r);
-        this._pulse();
-      }
-      _pulse() {
-        const el = this.contentEl.querySelector(".owb-fs-ring");
-        if (!el) return;
-        el.classList.remove("owb-fs-pulse");
-        void el.offsetWidth;
-        el.classList.add("owb-fs-pulse");
-      }
-      _paint(circumference, _r) {
-        const pomo = this.plugin.pomodoro;
-        if (!pomo) return;
-        const mins = pomo.phase === "break" ? Math.max(1, Number(this.plugin.settings.pomodoroBreakMinutes) || 5) : Math.max(1, Number(this.plugin.settings.pomodoroWorkMinutes) || 25);
-        const total = Math.max(1, mins * 60);
-        const left = Math.max(0, pomo.remainingSeconds);
-        const progress = Math.max(0, Math.min(1, 1 - left / total));
-        this.clockEl.setText(pomo.formatRemaining());
-        const label = pomo.phase === "idle" ? "\u51C6\u5907\u4E13\u6CE8" : pomo.phase === "work" ? pomo.running ? "\u4E13\u6CE8\u4E2D" : "\u5DF2\u6682\u505C" : pomo.running ? "\u4F11\u606F\u4E2D" : "\u4F11\u606F\u6682\u505C";
-        this.phaseEl.setText(label);
-        const fill = this.contentEl.querySelector(".owb-fs-fill");
-        if (fill) {
-          fill.style.strokeDasharray = String(circumference);
-          fill.style.strokeDashoffset = String(circumference * (1 - progress));
-        }
-        const today = pomo.getTodayStats();
-        this.metaEl.setText(`\u4ECA\u65E5 ${today.sessions} \u4E2A\u756A\u8304 \xB7 ${today.minutes} \u5206\u949F \xB7 \u7A7A\u683C\u6682\u505C / Esc \u9000\u51FA`);
-        if (this._lastRunning !== pomo.running || this._lastPhase !== pomo.phase) {
-          const btnLabel = pomo.phase === "idle" ? "\u5F00\u59CB\u4E13\u6CE8" : pomo.running ? "\u6682\u505C" : "\u7EE7\u7EED";
-          const iconName = pomo.running ? "pause" : "play";
-          this._renderMainBtn(iconName, btnLabel);
-          this._lastRunning = pomo.running;
-        }
-        if (this._lastPhase && this._lastPhase !== pomo.phase) this._pulse();
-        this._lastPhase = pomo.phase;
-      }
-      onClose() {
-        if (this._raf) {
-          window.clearInterval(this._raf);
-          this._raf = null;
-        }
-        if (this._keydown) {
-          document.removeEventListener("keydown", this._keydown);
-          this._keydown = null;
-        }
         this.contentEl.empty();
       }
     };
@@ -14928,7 +15681,7 @@ var init_academicView = __esm({
         const tc = detectToolchain({ typst: s.typstBinary, texlab: s.texlabBinary, latex: s.quartoLatexBinary });
         const head = root.createDiv({ cls: "owb-card" });
         const titleRow = head.createDiv({ cls: "owb-card-title-row" });
-        titleRow.createDiv({ cls: "owb-card-title", text: "\u5B66\u672F\u5199\u4F5C\u4E0E\u51FA\u7248\u5B50\u9875\u9762 \xB7 Typst / LaTeX / Quarto" });
+        titleRow.createDiv({ cls: "owb-card-title", text: "\u5B66\u672F\u5199\u4F5C\u4E0E\u51FA\u7248\u5DE5\u4F5C\u53F0 \xB7 Typst / LaTeX / Quarto" });
         const navActs = titleRow.createDiv({ cls: "owb-pomo-actions" });
         navActs.createEl("button", { cls: "owb-mini-btn mod-cta", text: "\u5BFC\u51FA\u5F53\u524D\u7B14\u8BB0 PDF" }).addEventListener(
           "click",
@@ -15086,6 +15839,27 @@ function registerAllCommands(plugin, lazyRequire2) {
     { id: "daily-today", name: "\u65E5\u8BB0\uFF1A\u6253\u5F00\u4ECA\u65E5\u65E5\u8BB0", feature: "dailyJournal", run: () => plugin.openDailyNote(0) },
     { id: "daily-yesterday", name: "\u65E5\u8BB0\uFF1A\u6253\u5F00\u6628\u65E5\u65E5\u8BB0", feature: "dailyJournal", run: () => plugin.openDailyNote(-1) },
     { id: "pomodoro-fullscreen", name: "\u756A\u8304\u949F\uFF1A\u5168\u5C4F\u6C89\u6D78\u5012\u8BA1\u65F6", feature: "pomodoro", run: () => plugin.openPomodoroFullscreen() },
+    {
+      id: "pomodoro-long-break",
+      name: "\u756A\u8304\u949F\uFF1A\u5F00\u59CB\u957F\u4F11",
+      feature: "pomodoro",
+      run: () => {
+        plugin.pomodoro.startLongBreak();
+        plugin.updatePomodoroStatusBar();
+        plugin.refreshWorkbenchViews();
+      }
+    },
+    {
+      id: "pomodoro-extend-5m",
+      name: "\u756A\u8304\u949F\uFF1A\u5F53\u524D\u9636\u6BB5\u5EF6\u65F6 5 \u5206\u949F",
+      feature: "pomodoro",
+      run: () => {
+        if (plugin.pomodoro.extendMinutes(5)) {
+          plugin.updatePomodoroStatusBar();
+          plugin.refreshWorkbenchViews();
+        }
+      }
+    },
     { id: "open-task-center", name: "\u4EFB\u52A1\u4E2D\u5FC3\uFF1A\u67E5\u770B\u5168\u5E93\u5F85\u529E", feature: "tasks", run: () => plugin.openTaskCenter() },
     { id: "create-project", name: "\u9879\u76EE\uFF1A\u65B0\u5EFA\u9879\u76EE\uFF08\u6A21\u677F\u5316\uFF09", feature: "projects", run: () => plugin.createProjectInteractive() },
     {
@@ -15117,7 +15891,7 @@ function registerAllCommands(plugin, lazyRequire2) {
         const { getDataviewCacheStats: getDataviewCacheStats2 } = lazyRequire2(() => (init_dataviewService(), __toCommonJS(dataviewService_exports)), "dataviewService");
         const activeFeatures = Object.entries(plugin.settings.features || {}).filter(([, v]) => Boolean(v)).map(([k]) => k);
         const report = formatDebugReport2({
-          version: plugin.manifest?.version || "4.5.0",
+          version: plugin.manifest?.version || "4.8.0",
           activeFeatures,
           cacheStats: { dataview: getDataviewCacheStats2() }
         });
@@ -15167,7 +15941,7 @@ function registerAllCommands(plugin, lazyRequire2) {
 // src/core/processors.ts
 var import_obsidian14 = require("obsidian");
 function registerProcessorsAndMenus(plugin, lazyRequire2) {
-  if (plugin.isFeatureEnabled("academicTypeset")) {
+  {
     const { createMathDiagnosticExtension: createMathDiagnosticExtension2, CiteKeySuggest: CiteKeySuggest2 } = lazyRequire2(
       () => (init_editorExtensions(), __toCommonJS(editorExtensions_exports)),
       "editorExtensions"
@@ -15175,7 +15949,7 @@ function registerProcessorsAndMenus(plugin, lazyRequire2) {
     plugin.registerEditorExtension(createMathDiagnosticExtension2(() => plugin.isFeatureEnabled("academicTypeset")));
     plugin.registerEditorSuggest(new CiteKeySuggest2(plugin.app, () => plugin.isFeatureEnabled("academicTypeset")));
   }
-  if (plugin.isFeatureEnabled("codeRunner")) {
+  {
     let trustLoaded = false;
     const getCodeRunner = () => {
       const mod = lazyRequire2(() => (init_codeRunner(), __toCommonJS(codeRunner_exports)), "codeRunner");
@@ -15281,7 +16055,7 @@ function registerProcessorsAndMenus(plugin, lazyRequire2) {
       const sel = editor.getSelection();
       if (sel && sel.trim() && plugin.isFeatureEnabled("quickCapture")) {
         menu.addItem(
-          (item) => item.setTitle("\u95EA\u5FF5\uFF1A\u5C06\u9009\u4E2D\u6587\u672C\u8BB0\u5165\u6536\u4EF6\u7BB1").setIcon("zap").onClick(() => plugin.openQuickCapture())
+          (item) => item.setTitle("\u95EA\u5FF5\uFF1A\u5C06\u9009\u4E2D\u6587\u672C\u8BB0\u5165\u6536\u4EF6\u7BB1").setIcon("zap").onClick(() => plugin.openQuickCapture(sel.trim()))
         );
       }
     })
@@ -15392,11 +16166,25 @@ var ObsidianWorkbenchPlugin = class extends import_obsidian47.Plugin {
       () => this.settings,
       async (finishedPhase) => {
         await this.saveSettings();
-        new import_obsidian47.Notice(
-          finishedPhase === "work" ? "\u{1F345} \u4E13\u6CE8\u756A\u8304\u5B8C\u6210\uFF01\u4F11\u606F\u4E00\u4E0B\u5427" : "\u2615 \u4F11\u606F\u7ED3\u675F\uFF0C\u51C6\u5907\u5F00\u542F\u4E0B\u4E00\u8F6E\u4E13\u6CE8",
-          6e3
-        );
-        if (finishedPhase === "work") await this.logPomodoroToDaily();
+        if (this.settings.pomodoroSoundEnabled !== false) {
+          try {
+            const { playPomodoroChime: playPomodoroChime2 } = lazyRequire(() => (init_pomodoroFullscreen(), __toCommonJS(pomodoroFullscreen_exports)), "pomodoroFullscreen");
+            playPomodoroChime2();
+          } catch {
+          }
+        }
+        if (finishedPhase === "work") {
+          const suggestLong = this._pomodoro?.shouldTakeLongBreak?.();
+          new import_obsidian47.Notice(
+            suggestLong ? "\u{1F345} \u672C\u8F6E\u5FAA\u73AF\u5DF2\u5B8C\u6210\uFF01\u5EFA\u8BAE\u5F00\u542F\u4E00\u6B21\u957F\u4F11\u653E\u677E\u4E00\u4E0B" : "\u{1F345} \u4E13\u6CE8\u756A\u8304\u5B8C\u6210\uFF01\u77ED\u4F11\u7247\u523B\u5427",
+            6500
+          );
+          await this.logPomodoroToDaily();
+        } else if (finishedPhase === "longBreak") {
+          new import_obsidian47.Notice("\u{1F33F} \u957F\u4F11\u7ED3\u675F\uFF0C\u7CBE\u529B\u5DF2\u6062\u590D\uFF0C\u51C6\u5907\u5F00\u542F\u65B0\u4E00\u8F6E\u4E13\u6CE8\uFF01", 6e3);
+        } else {
+          new import_obsidian47.Notice("\u2615 \u77ED\u4F11\u7ED3\u675F\uFF0C\u51C6\u5907\u5F00\u542F\u4E0B\u4E00\u8F6E\u4E13\u6CE8", 6e3);
+        }
         this.updatePomodoroStatusBar();
         this.refreshWorkbenchViews();
       }
@@ -15473,6 +16261,9 @@ var ObsidianWorkbenchPlugin = class extends import_obsidian47.Plugin {
     this.addSettingTab(new LazyWorkbenchSettingTab(this.app, this));
     this._refreshTimer = null;
     const scheduleRefresh = (invalidateWb = false) => {
+      if (lazyRequire.has("vaultStats")) {
+        lazyRequire.get("vaultStats").invalidateVaultStatsCache?.();
+      }
       if (invalidateWb) {
         for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_WORKBENCH)) {
           leaf.view?.invalidateHeat?.();
@@ -15607,12 +16398,14 @@ var ObsidianWorkbenchPlugin = class extends import_obsidian47.Plugin {
   async logPomodoroToDaily() {
     if (!this.isFeatureEnabled("dailyJournal")) return;
     try {
-      const mins = Number(this.settings.pomodoroWorkMinutes) || 25;
+      const mins = this._pomodoro?.lastCompletedMinutes || Number(this.settings.pomodoroWorkMinutes) || 25;
+      const task = (this._pomodoro?.lastCompletedTask || this._pomodoro?.currentTask || "").trim();
       const { openDaily: openDaily2 } = lazyRequire(() => (init_dailyService(), __toCommonJS(dailyService_exports)), "dailyService");
       const file = await openDaily2(this.app, this.settings, 0);
       if (!file) return;
       const stamp = formatDate(/* @__PURE__ */ new Date(), "HH:mm");
-      const line = `- \u{1F345} ${stamp} \u4E13\u6CE8 ${mins} \u5206\u949F`;
+      const taskSuffix = task ? ` \xB7 ${task}` : "";
+      const line = `- \u{1F345} ${stamp} \u4E13\u6CE8 ${mins} \u5206\u949F${taskSuffix}`;
       await this.app.vault.process(file, (content) => {
         if (content.includes(line)) return content;
         const idx = content.indexOf("## \u{1F4DD} \u8BB0\u5F55");
@@ -15735,6 +16528,17 @@ var ObsidianWorkbenchPlugin = class extends import_obsidian47.Plugin {
   async activateQuizView(initialFilePath = "") {
     if (!this.isFeatureEnabled("quizEngine")) return;
     const { QuizModal: QuizModal2 } = lazyRequire(() => (init_quizView(), __toCommonJS(quizView_exports)), "quizView");
+    if (initialFilePath) {
+      for (const m of this._subModals) {
+        if (m && m instanceof QuizModal2 && m.modalEl && m.modalEl.isConnected) {
+          m.selectedFilePath = initialFilePath;
+          m.session = null;
+          void Promise.resolve(m.render?.()).catch(() => {
+          });
+          return;
+        }
+      }
+    }
     const modal = new QuizModal2(this.app, this);
     if (initialFilePath) modal.selectedFilePath = initialFilePath;
     this._openSubModal(modal);
@@ -15743,10 +16547,10 @@ var ObsidianWorkbenchPlugin = class extends import_obsidian47.Plugin {
     const { CommandPaletteModal: CommandPaletteModal2 } = lazyRequire(() => (init_quickModals(), __toCommonJS(quickModals_exports)), "commandPaletteModal");
     new CommandPaletteModal2(this.app, this).open();
   }
-  openQuickCapture() {
+  openQuickCapture(initialText = "") {
     if (!this.isFeatureEnabled("quickCapture")) return;
     const { QuickCaptureModal: QuickCaptureModal2 } = lazyRequire(() => (init_quickCaptureModal(), __toCommonJS(quickCaptureModal_exports)), "quickCaptureModal");
-    new QuickCaptureModal2(this.app, this).open();
+    new QuickCaptureModal2(this.app, this, initialText).open();
   }
   openDoctorModal() {
     if (!this.isFeatureEnabled("vaultDoctor")) return;
@@ -15853,11 +16657,12 @@ ${res.additions.join("\n")}${warnMsg}`, 8e3);
   async formatCurrentNote() {
     const leaf = this.app.workspace.getMostRecentLeaf();
     const view = leaf && leaf.view ? leaf.view : null;
-    if (!view || !view.file || view.file.extension !== "md") {
+    const target = (view && view.file && view.file.extension === "md" ? view.file : null) || this.app.workspace.getActiveFile() || this._lastActiveFile;
+    if (!target || target.extension !== "md") {
       new import_obsidian47.Notice("\u5148\u6253\u5F00\u4E00\u7BC7\u7B14\u8BB0");
       return;
     }
-    await this.formatNoteFile(view.file);
+    await this.formatNoteFile(target);
   }
   openPomodoroFullscreen() {
     if (!this.isFeatureEnabled("pomodoro")) return;
@@ -16148,9 +16953,13 @@ ${res.additions.join("\n")}${warnMsg}`, 8e3);
       new import_obsidian47.Notice("\u7D22\u5F15\u6784\u5EFA\u5931\u8D25\uFF1A" + err?.message, 8e3);
     }
   }
-  refreshWorkbenchViews() {
+  refreshWorkbenchViews(invalidate = false) {
+    if (invalidate && lazyRequire.has("vaultStats")) {
+      lazyRequire.get("vaultStats").invalidateVaultStatsCache?.();
+    }
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_WORKBENCH)) {
       const v = leaf.view;
+      if (invalidate) v?.invalidateHeat?.();
       if (v && typeof v.render === "function") v.render();
     }
   }

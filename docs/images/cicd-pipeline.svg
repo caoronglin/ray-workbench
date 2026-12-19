@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="Multi-Platform CI/CD Release Pipeline">
+  <defs>
+    <linearGradient id="ci-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <marker id="ci-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="360" rx="18" fill="url(#ci-bg)" stroke="#1e293b" stroke-width="1.5"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif">
+    <text x="36" y="42" font-size="19" font-weight="800" fill="#f8fafc">GitHub Actions 自动化多平台构建与发布流水线</text>
+    <text x="1164" y="42" text-anchor="end" font-size="12.5" font-weight="600" fill="#38bdf8">ci.yml · pr-automation.yml · release.yml</text>
+
+    <!-- Stage 1: Trigger -->
+    <rect x="36" y="76" width="204" height="244" rx="14" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+    <rect x="36" y="76" width="204" height="34" rx="14" fill="#312e81"/>
+    <text x="138" y="98" text-anchor="middle" font-size="13" font-weight="700" fill="#e0e7ff">1. 触发与校验</text>
+    <text x="52" y="136" font-size="12.5" font-weight="600" fill="#f8fafc">• Push Tag v*.*.*</text>
+    <text x="52" y="160" font-size="12.5" font-weight="600" fill="#f8fafc">• 手动 Dispatch / Dry-Run</text>
+    <text x="52" y="192" font-size="12" fill="#94a3b8">manifest.json 与</text>
+    <text x="52" y="210" font-size="12" fill="#94a3b8">package.json 版本一致性</text>
+    <text x="52" y="242" font-size="12" fill="#a7f3d0">PR 门禁：Conventional</text>
+    <text x="52" y="260" font-size="12" fill="#a7f3d0">Title + 路径自动打标</text>
+    <text x="52" y="290" font-size="11.5" fill="#cbd5e1">合并后自动生成 Snapshot</text>
+
+    <line x1="240" y1="198" x2="274" y2="198" stroke="#38bdf8" stroke-width="2" marker-end="url(#ci-arrow)"/>
+
+    <!-- Stage 2: Core Verify & Build -->
+    <rect x="278" y="76" width="248" height="244" rx="14" fill="#1e293b" stroke="#6366f1" stroke-width="1.2"/>
+    <rect x="278" y="76" width="248" height="34" rx="14" fill="#4338ca"/>
+    <text x="402" y="98" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">2. 质检与核心产物构建</text>
+    <text x="296" y="136" font-size="12.5" font-weight="600" fill="#c7d2fe">TypeScript (Node 26 + pnpm)</text>
+    <text x="296" y="158" font-size="12" fill="#cbd5e1">lint · verify-core · 49 单元测试</text>
+    <text x="296" y="178" font-size="12" fill="#cbd5e1">8 项消融实验 · esbuild 压缩</text>
+    <line x1="296" y1="196" x2="508" y2="196" stroke="#334155"/>
+    <text x="296" y="220" font-size="12.5" font-weight="600" fill="#a7f3d0">Go Engine (go.mod 自动对齐)</text>
+    <text x="296" y="242" font-size="12" fill="#cbd5e1">go vet · go test -race (24 包)</text>
+    <text x="296" y="262" font-size="12" fill="#cbd5e1">编译 workbench.wasm + wasm_exec.js</text>
+    <text x="296" y="294" font-size="11.5" fill="#fde68a">产出通用插件包 + 移动端 WASM 包</text>
+
+    <line x1="526" y1="198" x2="560" y2="198" stroke="#38bdf8" stroke-width="2" marker-end="url(#ci-arrow)"/>
+
+    <!-- Stage 3: 6-Target Cross-Compile Matrix -->
+    <rect x="564" y="76" width="310" height="244" rx="14" fill="#1e293b" stroke="#10b981" stroke-width="1.2"/>
+    <rect x="564" y="76" width="310" height="34" rx="14" fill="#047857"/>
+    <text x="719" y="98" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">3. 6 大桌面平台并行交叉编译矩阵</text>
+
+    <rect x="580" y="124" width="134" height="46" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="647" y="144" text-anchor="middle" font-size="12" font-weight="700" fill="#f8fafc">Linux x64</text>
+    <text x="647" y="162" text-anchor="middle" font-size="11" fill="#34d399">.tar.gz + 二进制</text>
+
+    <rect x="724" y="124" width="134" height="46" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="791" y="144" text-anchor="middle" font-size="12" font-weight="700" fill="#f8fafc">Linux ARM64</text>
+    <text x="791" y="162" text-anchor="middle" font-size="11" fill="#34d399">.tar.gz + 二进制</text>
+
+    <rect x="580" y="180" width="134" height="46" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="647" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#f8fafc">macOS Intel</text>
+    <text x="647" y="218" text-anchor="middle" font-size="11" fill="#a5b4fc">.tar.gz + 二进制</text>
+
+    <rect x="724" y="180" width="134" height="46" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="791" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#f8fafc">macOS Silicon</text>
+    <text x="791" y="218" text-anchor="middle" font-size="11" fill="#a5b4fc">.tar.gz + 二进制</text>
+
+    <rect x="580" y="236" width="134" height="46" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="647" y="256" text-anchor="middle" font-size="12" font-weight="700" fill="#f8fafc">Windows x64</text>
+    <text x="647" y="274" text-anchor="middle" font-size="11" fill="#7dd3fc">.zip + .exe</text>
+
+    <rect x="724" y="236" width="134" height="46" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="791" y="256" text-anchor="middle" font-size="12" font-weight="700" fill="#f8fafc">Windows ARM64</text>
+    <text x="791" y="274" text-anchor="middle" font-size="11" fill="#7dd3fc">.zip + .exe</text>
+
+    <text x="719" y="306" text-anchor="middle" font-size="11.5" fill="#94a3b8">CGO_ENABLED=0 · -trimpath · 含 CSS 片段与文档</text>
+
+    <line x1="874" y1="198" x2="908" y2="198" stroke="#38bdf8" stroke-width="2" marker-end="url(#ci-arrow)"/>
+
+    <!-- Stage 4: Release & Checksums -->
+    <rect x="912" y="76" width="252" height="244" rx="14" fill="#1e293b" stroke="#f59e0b" stroke-width="1.2"/>
+    <rect x="912" y="76" width="252" height="34" rx="14" fill="#b45309"/>
+    <text x="1038" y="98" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">4. 校验与 GitHub Release</text>
+    <text x="930" y="136" font-size="12.5" font-weight="600" fill="#fde68a">全量发布清单（21+ 产物）</text>
+    <text x="930" y="162" font-size="12" fill="#cbd5e1">✓ 6 平台一体化压缩包</text>
+    <text x="930" y="186" font-size="12" fill="#cbd5e1">✓ 6 平台独立 workbenchd</text>
+    <text x="930" y="210" font-size="12" fill="#cbd5e1">✓ iOS/Android 移动端 WASM 包</text>
+    <text x="930" y="234" font-size="12" fill="#cbd5e1">✓ BRAT / 社区插件平铺文件</text>
+    <text x="930" y="258" font-size="12" fill="#34d399">✓ SHA256SUMS.txt 完整性校验</text>
+    <text x="930" y="294" font-size="11.5" fill="#94a3b8">自动生成多平台下载对照 Release 说明</text>
+  </g>
+</svg>

@@ -270,3 +270,142 @@ export {
   getDueOrWrongQuestions,
   formatWrongCalloutMarkdown
 };
+
+function escapeHtmlAttr(v: string): string {
+  return String(v || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function safeJsonForScript(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+}
+
+/**
+ * 将题库导出为零依赖、离线可用、支持亮/暗切换与 localStorage 持久化的互动 HTML 页面
+ * （视觉令牌与交互模型整合自 obsidian-workbench-setup/output/quiz-template.html）。
+ */
+export function renderStandaloneQuizHtml(
+  questions: QuizQuestion[],
+  opts: { title?: string; description?: string } = {}
+): string {
+  const title = escapeHtmlAttr(opts.title || "知识自测 · Quiz");
+  const desc = escapeHtmlAttr(opts.description || "零依赖单文件互动题库（记录保存于 localStorage，离线可用）");
+  // 真实 QuizQuestion 形状：stem / options: Record<key, text> / ansList / back
+  const normalized = questions.map((q, idx) => {
+    const entries = Object.entries(q.options || {}).sort((a, b) => a[0].localeCompare(b[0]));
+    const answers = (q.ansList || []).map((k) => String(k).toUpperCase());
+    const isCard = q.type === "flashcard" || entries.length === 0;
+    const options = entries.map(([k, text]) => ({ key: k.toUpperCase(), text: String(text) }));
+    if (isCard) {
+      // 闪卡没有选项：把背面内容当作唯一「选项」，点一下即显示答案
+      options.push({ key: "A", text: q.back || "(无背面内容)" });
+    }
+    return {
+      id: q.id || `q-${idx + 1}`,
+      type: q.type,
+      question: q.stem || "",
+      options,
+      answer: isCard ? "A" : answers[0] || "A",
+      answers: isCard ? ["A"] : answers,
+      explain: q.explain || ""
+    };
+  });
+  const payload = safeJsonForScript(normalized);
+  return `<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+:root{--primary:#1677ff;--success:#52c41a;--error:#ff4d4f;--text:rgba(0,0,0,.88);--text-2:rgba(0,0,0,.65);--border:#d9d9d9;--bg:#f5f5f5;--card:#fff;--radius:8px}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"]{--primary:#1668dc;--text:rgba(255,255,255,.88);--text-2:rgba(255,255,255,.65);--border:#424242;--bg:#141414;--card:#1f1f1f}}
+:root[data-theme="dark"]{--primary:#1668dc;--text:rgba(255,255,255,.88);--text-2:rgba(255,255,255,.65);--border:#424242;--bg:#141414;--card:#1f1f1f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;line-height:1.55}
+.wrap{max-width:860px;margin:0 auto;padding:20px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.stat-v{font-size:22px;font-weight:600;margin-top:4px}.muted{color:var(--text-2);font-size:13px}
+.opt{display:block;width:100%;text-align:left;padding:10px 12px;margin:6px 0;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);cursor:pointer}
+.opt.ok{border-color:var(--success)}.opt.bad{border-color:var(--error)}
+.btn{padding:6px 14px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);cursor:pointer}
+.btn-p{background:var(--primary);border-color:var(--primary);color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div><h2 style="margin:0">${title}</h2><div class="muted">${desc}</div></div>
+    <button class="btn" id="themeBtn" type="button">切换亮/暗</button>
+  </div>
+  <div class="stats">
+    <div class="card"><div class="muted">累计次数</div><div class="stat-v" id="sAttempts">0</div></div>
+    <div class="card"><div class="muted">历史最高</div><div class="stat-v" id="sBest">0%</div></div>
+    <div class="card"><div class="muted">平均得分</div><div class="stat-v" id="sAvg">0%</div></div>
+    <div class="card"><div class="muted">题量</div><div class="stat-v" id="sCount">0</div></div>
+  </div>
+  <div class="card" id="quizBox"></div>
+</div>
+<script>
+const QUESTIONS = ${payload};
+const KEY = "owb_quiz_hist_" + location.pathname;
+const loadHist = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
+const saveHist = (h) => localStorage.setItem(KEY, JSON.stringify(h.slice(-20)));
+function renderStats(){
+  const h = loadHist();
+  document.getElementById("sAttempts").textContent = String(h.length);
+  document.getElementById("sCount").textContent = String(QUESTIONS.length);
+  const best = h.length ? Math.max(...h.map(x => x.pct)) : 0;
+  const avg = h.length ? Math.round(h.reduce((a,b) => a + b.pct, 0) / h.length) : 0;
+  document.getElementById("sBest").textContent = best + "%";
+  document.getElementById("sAvg").textContent = avg + "%";
+}
+let idx = 0, right = 0, answered = false;
+function renderQ(){
+  const box = document.getElementById("quizBox");
+  if (!QUESTIONS.length) { box.textContent = "暂无题目"; return; }
+  if (idx >= QUESTIONS.length) {
+    const pct = Math.round((right / QUESTIONS.length) * 100);
+    const h = loadHist(); h.push({ at: Date.now(), pct, right, total: QUESTIONS.length }); saveHist(h); renderStats();
+    box.replaceChildren();
+    const h3 = document.createElement("h3"); h3.textContent = "已完成：" + right + " / " + QUESTIONS.length + "（" + pct + "%）";
+    const btn = document.createElement("button"); btn.className = "btn btn-p"; btn.textContent = "重新作答";
+    btn.onclick = () => { idx = 0; right = 0; answered = false; renderQ(); };
+    box.append(h3, btn); return;
+  }
+  const q = QUESTIONS[idx]; answered = false; box.replaceChildren();
+  const meta = document.createElement("div"); meta.className = "muted"; meta.textContent = "第 " + (idx + 1) + " / " + QUESTIONS.length + " 题";
+  const p = document.createElement("p"); p.style.fontWeight = "600"; p.textContent = q.question;
+  const fb = document.createElement("div"); fb.className = "muted"; fb.style.marginTop = "8px";
+  box.append(meta, p);
+  q.options.forEach(o => {
+    const b = document.createElement("button"); b.className = "opt"; b.textContent = o.key + ". " + o.text;
+    b.onclick = () => {
+      if (answered) return; answered = true;
+      const ansList = Array.isArray(q.answers) && q.answers.length ? q.answers : [q.answer];
+      const ok = ansList.includes(o.key);
+      if (ok) { b.classList.add("ok"); right++; fb.textContent = "回答正确！" + (q.explain ? " " + q.explain : ""); }
+      else { b.classList.add("bad"); fb.textContent = "正确答案：" + ansList.join(" / ") + (q.explain ? " · " + q.explain : ""); }
+      const next = document.createElement("button"); next.className = "btn btn-p"; next.style.marginTop = "10px";
+      next.textContent = idx + 1 >= QUESTIONS.length ? "查看结果" : "下一题";
+      next.onclick = () => { idx++; renderQ(); };
+      box.append(next);
+    };
+    box.append(b);
+  });
+  box.append(fb);
+}
+document.getElementById("themeBtn").onclick = () => {
+  const cur = document.documentElement.getAttribute("data-theme");
+  document.documentElement.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+};
+renderStats(); renderQ();
+</script>
+</body>
+</html>`;
+}

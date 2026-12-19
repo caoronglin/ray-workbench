@@ -94,6 +94,10 @@ func SecurityMiddleware(token string, next http.Handler) http.Handler {
 
 		if token != "" && r.URL.Path != "/health" {
 			got := r.Header.Get("X-OWB-Token")
+			if got == "" && r.URL.Path == "/api/events" {
+				// 浏览器 EventSource 无法附加自定义请求头，仅对 SSE 端点允许查询参数令牌降级
+				got = r.URL.Query().Get("token")
+			}
 			if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
 				WriteError(w, reqID, start, http.StatusUnauthorized, "UNAUTHORIZED", "缺少或无效的 X-OWB-Token")
 				return

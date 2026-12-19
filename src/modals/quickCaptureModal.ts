@@ -20,12 +20,14 @@ class QuickCaptureModal extends Modal {
   };
   selectedTags: Set<string>;
   targetMode: "inbox" | "daily";
+  initialText: string;
 
-  constructor(app: App, plugin: QuickCaptureModal["plugin"]) {
+  constructor(app: App, plugin: QuickCaptureModal["plugin"], initialText = "") {
     super(app);
     this.plugin = plugin;
     this.selectedTags = new Set(lastSavedTags);
     this.targetMode = "inbox";
+    this.initialText = initialText;
   }
 
   resolveTargetPath(): string {
@@ -80,15 +82,19 @@ class QuickCaptureModal extends Modal {
       }
     });
 
-    // 自动带入当前编辑器选中文本
-    try {
-      const leaf = this.app.workspace.getMostRecentLeaf();
-      const sel = (leaf?.view as any)?.editor?.getSelection?.();
-      if (typeof sel === "string" && sel.trim()) {
-        textarea.value = sel.trim();
+    // 优先使用传入的选中文本，其次自动带入当前编辑器选中文本
+    if (this.initialText && this.initialText.trim()) {
+      textarea.value = this.initialText.trim();
+    } else {
+      try {
+        const leaf = this.app.workspace.getMostRecentLeaf();
+        const sel = (leaf?.view as any)?.editor?.getSelection?.();
+        if (typeof sel === "string" && sel.trim()) {
+          textarea.value = sel.trim();
+        }
+      } catch {
+        /* ignore */
       }
-    } catch {
-      /* ignore */
     }
 
     const tagRow = contentEl.createDiv({ cls: "owb-tag-row" });

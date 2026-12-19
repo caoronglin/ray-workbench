@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Obsidian Workbench v4.8.0 Hero Banner">
+  <defs>
+    <linearGradient id="bg-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8f7ff"/>
+      <stop offset="52%" stop-color="#eef2ff"/>
+      <stop offset="100%" stop-color="#ecfdf5"/>
+    </linearGradient>
+    <linearGradient id="gem-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="55%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="accent-bar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="50%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <filter id="card-shadow" x="-5%" y="-10%" width="110%" height="125%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#312e81" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="320" rx="20" fill="url(#bg-light)" stroke="#e0e7ff" stroke-width="1.5"/>
+
+  <g fill="#6366f1" opacity="0.08">
+    <circle cx="960" cy="48" r="2"/><circle cx="990" cy="48" r="2"/><circle cx="1020" cy="48" r="2"/><circle cx="1050" cy="48" r="2"/><circle cx="1080" cy="48" r="2"/><circle cx="1110" cy="48" r="2"/><circle cx="1140" cy="48" r="2"/>
+    <circle cx="960" cy="78" r="2"/><circle cx="990" cy="78" r="2"/><circle cx="1020" cy="78" r="2"/><circle cx="1050" cy="78" r="2"/><circle cx="1080" cy="78" r="2"/><circle cx="1110" cy="78" r="2"/><circle cx="1140" cy="78" r="2"/>
+    <circle cx="960" cy="108" r="2"/><circle cx="990" cy="108" r="2"/><circle cx="1020" cy="108" r="2"/><circle cx="1050" cy="108" r="2"/><circle cx="1080" cy="108" r="2"/><circle cx="1110" cy="108" r="2"/><circle cx="1140" cy="108" r="2"/>
+  </g>
+
+  <g transform="translate(64, 68)" filter="url(#card-shadow)">
+    <rect width="116" height="116" rx="26" fill="#ffffff" stroke="#e0e7ff" stroke-width="1.5"/>
+    <polygon points="58,18 94,48 78,96 38,96 22,48" fill="url(#gem-light)"/>
+    <polygon points="58,18 94,48 58,62" fill="#ffffff" opacity="0.22"/>
+    <polygon points="58,18 22,48 58,62" fill="#ffffff" opacity="0.10"/>
+    <polygon points="58,62 78,96 38,96" fill="#0f172a" opacity="0.16"/>
+    <circle cx="58" cy="60" r="8" fill="#ffffff"/>
+    <circle cx="58" cy="60" r="3.5" fill="#4f46e5"/>
+  </g>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif">
+    <rect x="212" y="66" width="128" height="26" rx="13" fill="#ede9fe" stroke="#c4b5fd" stroke-width="1"/>
+    <text x="276" y="83" text-anchor="middle" font-size="12.5" font-weight="700" fill="#6d28d9">RELEASE v4.8.0</text>
+
+    <rect x="350" y="66" width="194" height="26" rx="13" fill="#d1fae5" stroke="#6ee7b7" stroke-width="1"/>
+    <text x="447" y="83" text-anchor="middle" font-size="12.5" font-weight="700" fill="#047857">TS + Go Hybrid Dual-Engine</text>
+
+    <text x="212" y="144" font-size="44" font-weight="800" fill="#0f172a" letter-spacing="-0.8">Obsidian Workbench</text>
+    <text x="212" y="182" font-size="18" font-weight="500" fill="#475569">一体化、模块化、严格按需懒加载的个人知识与学术工作台插件</text>
+
+    <rect x="212" y="202" width="140" height="4" rx="2" fill="url(#accent-bar)"/>
+
+    <g transform="translate(212, 226)">
+      <rect x="0" y="0" width="154" height="36" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="77" y="23" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">23 项按需开关模块</text>
+
+      <rect x="168" y="0" width="174" height="36" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="255" y="23" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">29 个纯标准库 Go 包</text>
+
+      <rect x="356" y="0" width="184" height="36" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="448" y="23" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">WASM + 原生守护进程</text>
+
+      <rect x="554" y="0" width="204" height="36" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="656" y="23" text-anchor="middle" font-size="13" font-weight="600" fill="#1e293b">6 桌面平台 + 移动端全覆盖</text>
+    </g>
+  </g>
+
+  <g transform="translate(930, 128)" filter="url(#card-shadow)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">
+    <rect width="214" height="134" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+    <text x="18" y="30" font-size="12" font-weight="700" fill="#6366f1">HYBRID ENGINE STATUS</text>
+    <circle cx="192" cy="26" r="5" fill="#10b981"/>
+    <line x1="18" y1="42" x2="196" y2="42" stroke="#f1f5f9" stroke-width="1"/>
+    <text x="18" y="66" font-size="12.5" fill="#64748b">TS Strict Source</text>
+    <text x="196" y="66" text-anchor="end" font-size="13" font-weight="700" fill="#0f172a">64 files · 0 err</text>
+    <text x="18" y="92" font-size="12.5" fill="#64748b">Go Race Tests</text>
+    <text x="196" y="92" text-anchor="end" font-size="13" font-weight="700" fill="#059669">24/24 PASS</text>
+    <text x="18" y="118" font-size="12.5" fill="#64748b">Security Baseline</text>
+    <text x="196" y="118" text-anchor="end" font-size="13" font-weight="700" fill="#4f46e5">0 innerHTML/eval</text>
+  </g>
+</svg>

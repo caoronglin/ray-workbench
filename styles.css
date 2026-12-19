@@ -1618,6 +1618,102 @@
 .owb-fs-quiet { opacity: 0.7; }
 
 .owb-fs-btn svg { width: 16px; height: 16px; }
+.owb-fs-btn:disabled { opacity: 0.38; cursor: not-allowed; pointer-events: none; }
+
+.owb-fs-fill.is-break {
+  stroke: #10b981;
+  filter: drop-shadow(0 0 14px rgba(16, 185, 129, 0.55));
+}
+.owb-fs-fill.is-long-break {
+  stroke: #8b5cf6;
+  filter: drop-shadow(0 0 14px rgba(139, 92, 246, 0.55));
+}
+
+.owb-fs-cycle {
+  margin-top: 6px;
+  font-size: 0.8em;
+  opacity: 0.54;
+  letter-spacing: 0.08em;
+}
+
+.owb-fs-task-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(88vw, 460px);
+}
+
+.owb-fs-task-input {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 999px !important;
+  padding: 8px 16px !important;
+  color: #f4f6fa !important;
+  font-size: 0.9em !important;
+  text-align: center;
+}
+.owb-fs-task-input::placeholder { color: rgba(244, 246, 250, 0.45); }
+
+.owb-fs-dots {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 12px;
+}
+
+.owb-fs-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.owb-fs-dot.is-done {
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.6);
+  transform: scale(1.1);
+}
+
+.owb-fs-presets {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.owb-fs-sep {
+  opacity: 0.28;
+  margin: 0 2px;
+}
+
+.owb-fs-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  font-size: 0.8em !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: rgba(244, 246, 250, 0.86) !important;
+}
+.owb-fs-chip:hover { background: rgba(255, 255, 255, 0.16) !important; }
+.owb-fs-chip.is-active {
+  background: rgba(22, 119, 255, 0.28) !important;
+  border-color: rgba(96, 165, 250, 0.7) !important;
+  color: #ffffff !important;
+}
+.owb-fs-chip svg { width: 13px; height: 13px; }
+
+.owb-pomo-task-pill {
+  color: var(--interactive-accent);
+  font-weight: 500;
+}
+.owb-pomo-progress-fill.owb-pomo-progress-break {
+  background: #10b981;
+}
 
 /* 带图标的按钮 */
 .owb-btn-icon {
@@ -2364,4 +2460,89 @@
 }
 .modal.owb-submodal .modal-close-button {
   z-index: 5;
+}
+
+/* v4.8-setup-polish: 整合 obsidian-workbench-setup 嵌入防窄栏与可访问性焦点环 */
+.knowledge-home .markdown-embed .markdown-preview-view,
+.owb-view .markdown-embed .markdown-preview-view,
+.owb-subview .markdown-embed .markdown-preview-view {
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding: 0 !important;
+}
+
+.owb-mini-btn:focus-visible,
+.owb-card:focus-visible,
+.owb-nav-btn:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.is-mobile .owb-mini-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+}
+
+/* v4.8-insight-mirror: 洞察镜卡片样式（跟随主题变量，明暗自适应） */
+.owb-insight-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.owb-insight-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  font-size: 12px;
+}
+.owb-insight-pill-val {
+  font-weight: 600;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+.owb-insight-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.owb-insight-bar-row {
+  display: grid;
+  grid-template-columns: minmax(64px, 110px) 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.owb-insight-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-normal);
+}
+.owb-insight-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+.owb-insight-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+}
+.owb-insight-bar-pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.owb-insight-tips {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--text-muted);
 }

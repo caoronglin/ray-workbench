@@ -178,3 +178,100 @@ export async function toggleTaskInFile(app: App, file: TFile, line: number): Pro
     return lines.join("\n");
   });
 }
+
+export interface InsightFileInput {
+  path: string;
+  mtime: number | Date | { toJSDate?: () => Date; toMillis?: () => number };
+  basename?: string;
+}
+
+export interface VaultInsights {
+  totalNotes: number;
+  recentHot: Array<{ path: string; name: string; daysAgo: number }>;
+  forgotten: Array<{ path: string; name: string; daysAgo: number }>;
+  attentionByFolder: Array<{ folder: string; count: number; pct: number }>;
+  suggestions: string[];
+}
+
+/**
+ * 安全归一时间戳（毫秒）：
+ * 兼容 number、Date 以及 Dataview/Luxon DateTime 对象（.toMillis / .toJSDate），
+ * 避免直接传给 moment() 退化为当前时间导致 diff 恒为 0（参见 CONFIG-LOG.md）。
+ */
+export function normalizeMtimeMs(raw: unknown, fallbackMs = 0): number {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (raw instanceof Date) return raw.getTime();
+  if (raw && typeof raw === "object") {
+    const o = raw as { toMillis?: () => number; toJSDate?: () => Date };
+    if (typeof o.toMillis === "function") {
+      const v = o.toMillis();
+      if (Number.isFinite(v)) return v;
+    }
+    if (typeof o.toJSDate === "function") {
+      const d = o.toJSDate();
+      if (d instanceof Date) return d.getTime();
+    }
+  }
+  return fallbackMs;
+}
+
+/**
+ * 洞察镜（整合自 obsidian-workbench-setup）：
+ * 统计近期热点、长期遗忘笔记、目录注意力分布与可执行行动建议。
+ */
+export function computeVaultInsights(
+  files: InsightFileInput[],
+  opts: { nowMs?: number; recentDays?: number; staleDays?: number; limit?: number } = {}
+): VaultInsights {
+  const nowMs = opts.nowMs ?? Date.now();
+  const recentDays = opts.recentDays ?? 7;
+  const staleDays = opts.staleDays ?? 30;
+  const limit = opts.limit ?? 8;
+  const DAY = 86_400_000;
+
+  const recentHot: Array<{ path: string; name: string; daysAgo: number }> = [];
+  const forgotten: Array<{ path: string; name: string; daysAgo: number }> = [];
+  const folderCounts = new Map<string, number>();
+
+  for (const f of files) {
+    const ms = normalizeMtimeMs(f.mtime, nowMs);
+    const daysAgo = Math.max(0, Math.floor((nowMs - ms) / DAY));
+    const name = f.basename || f.path.split("/").pop()?.replace(/\.md$/i, "") || f.path;
+    const folder = f.path.includes("/") ? f.path.split("/")[0] : "(根目录)";
+    folderCounts.set(folder, (folderCounts.get(folder) || 0) + 1);
+
+    if (daysAgo <= recentDays) recentHot.push({ path: f.path, name, daysAgo });
+    if (daysAgo >= staleDays) forgotten.push({ path: f.path, name, daysAgo });
+  }
+
+  recentHot.sort((a, b) => a.daysAgo - b.daysAgo);
+  forgotten.sort((a, b) => b.daysAgo - a.daysAgo);
+
+  const total = files.length || 1;
+  const attentionByFolder = Array.from(folderCounts.entries())
+    .map(([folder, count]) => ({ folder, count, pct: Math.round((count / total) * 1000) / 10 }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
+
+  const suggestions: string[] = [];
+  if (forgotten.length > 0) {
+    suggestions.push(`有 ${forgotten.length} 篇笔记超过 ${staleDays} 天未更新，可优先回顾「${forgotten[0].name}」。`);
+  }
+  if (recentHot.length >= 5) {
+    suggestions.push(`近 ${recentDays} 天活跃笔记达 ${recentHot.length} 篇，适合做一次阶段性归档与双链梳理。`);
+  }
+  if (attentionByFolder.length > 0 && attentionByFolder[0].pct >= 50) {
+    suggestions.push(`注意力高度集中在「${attentionByFolder[0].folder}」（${attentionByFolder[0].pct}%）。`);
+  }
+  if (suggestions.length === 0) {
+    suggestions.push("知识库分布均衡，保持每日记录与每周回顾节奏即可。");
+  }
+
+  return {
+    totalNotes: files.length,
+    recentHot: recentHot.slice(0, limit),
+    forgotten: forgotten.slice(0, limit),
+    attentionByFolder,
+    suggestions
+  };
+}

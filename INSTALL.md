@@ -1,6 +1,4 @@
-# Obsidian Workbench (`v4.8.0`) 安装、配置与开发指南
-
-> 主仓库：<https://github.com/caoronglin/ray-workbench>
+# Obsidian Workbench (`v4.5.0`) 安装、配置与开发指南
 
 ---
 

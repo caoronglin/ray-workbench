@@ -1,0 +1,24 @@
+/* 彩色标签（来自 obsidian-workbench-setup，适配生物信息学与科研标签） */
+.tag[href="#生物信息学"],
+.tag[href="#生信"] {
+  background-color: #3b82f6;
+  color: #fff;
+}
+
+.tag[href="#植物基因组学"],
+.tag[href="#Genetics"],
+.tag[href="#bio"] {
+  background-color: #10b981;
+  color: #fff;
+}
+
+.tag[href="#daily-paper"],
+.tag[href="#Nature"] {
+  background-color: #f59e0b;
+  color: #111827;
+}
+
+.tag[href="#重要"] {
+  background-color: #ef4444;
+  color: #fff;
+}

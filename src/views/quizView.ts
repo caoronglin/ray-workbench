@@ -2,7 +2,7 @@
 
 import { Modal, Notice, normalizePath, setIcon, type TFile } from "obsidian";
 import { formatDate, formatDuration, shuffleArray } from "../utils";
-import { parseMarkdownQuiz, updateMasterySM2, getDueOrWrongQuestions, formatWrongCalloutMarkdown, type QuizQuestion } from "../services/quizEngine";
+import { parseMarkdownQuiz, updateMasterySM2, getDueOrWrongQuestions, formatWrongCalloutMarkdown, renderStandaloneQuizHtml, type QuizQuestion } from "../services/quizEngine";
 
 interface QuizSession {
   mode: "all" | "flashcard" | "wrong";
@@ -231,6 +231,12 @@ class QuizModal extends Modal {
       const exportWrong = btns.createEl("button", { text: "导出错题复盘笔记" });
       exportWrong.addEventListener("click", () => this.exportWrongNote(dueList));
     }
+
+    const exportHtmlBtn = btns.createEl("button", { cls: "owb-btn-icon" });
+    setIcon(exportHtmlBtn, "file-code-2");
+    exportHtmlBtn.createSpan({ text: "导出互动 HTML 题库" });
+    exportHtmlBtn.disabled = !filtered.length;
+    exportHtmlBtn.addEventListener("click", () => this.exportStandaloneHtml(filtered));
   }
 
   startSession(list: QuizQuestion[], mode: QuizSession["mode"]): void {
@@ -490,8 +496,40 @@ class QuizModal extends Modal {
     new Notice(`已写入 ${wrongQuestions.length} 道错题到 ${targetPath}`);
   }
 
+  async exportStandaloneHtml(questions: QuizQuestion[]): Promise<void> {
+    if (!questions.length) {
+      new Notice("当前没有可导出的题目");
+      return;
+    }
+    const meta = this.parsed?.meta || { title: "知识自测", desc: "离线单文件互动题库" };
+    const safeName = String(meta.title || "quiz").replace(/[\\/:*?"<>|]/g, "-").trim() || "quiz";
+    const baseDir = normalizePath(this.plugin.settings.quizExportFolder || "exports/quiz");
+    const targetPath = normalizePath(`${baseDir}/${safeName}.html`);
+    const html = renderStandaloneQuizHtml(questions, {
+      title: meta.title,
+      description: meta.desc
+    });
+    if (baseDir && !this.app.vault.getAbstractFileByPath(baseDir)) {
+      const parts = baseDir.split("/");
+      let acc = "";
+      for (const part of parts) {
+        acc = acc ? `${acc}/${part}` : part;
+        if (!this.app.vault.getAbstractFileByPath(acc)) {
+          await this.app.vault.createFolder(acc);
+        }
+      }
+    }
+    const existing = this.app.vault.getAbstractFileByPath(targetPath);
+    if (existing && !(existing as any).children) {
+      await this.app.vault.modify(existing as TFile, html);
+    } else {
+      await this.app.vault.create(targetPath, html);
+    }
+    new Notice(`已导出离线互动 HTML（${questions.length} 题）：${targetPath}`);
+  }
+
   _handleKeyDown(evt: KeyboardEvent): void {
-    if (!this.containerEl.isShown() || !this.session || this.session.finished) return;
+    if (!this.modalEl?.isConnected || !this.session || this.session.finished) return;
     const tag = (evt.target as HTMLElement | null)?.tagName;
     if (tag && ["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
     const q = this.session.queue[this.session.idx];

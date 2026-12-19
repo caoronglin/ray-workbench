@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-label="Obsidian Workbench Dual-Engine Architecture">
+  <defs>
+    <linearGradient id="arch-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <marker id="arrow-v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#818cf8"/>
+    </marker>
+    <marker id="arrow-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="500" rx="18" fill="url(#arch-bg)" stroke="#312e81" stroke-width="1.5"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif">
+    <text x="40" y="44" font-size="20" font-weight="800" fill="#f8fafc">TypeScript + Go Hybrid 双引擎分层架构</text>
+    <text x="1160" y="44" text-anchor="end" font-size="13" font-weight="600" fill="#a5b4fc">64 TS Files · 29 Go Stdlib Packages · 0 External Go Deps</text>
+
+    <!-- Layer 1: Obsidian UI Shell -->
+    <rect x="40" y="68" width="1120" height="92" rx="14" fill="#1e293b" stroke="#6366f1" stroke-width="1.4"/>
+    <text x="64" y="96" font-size="14" font-weight="700" fill="#c7d2fe">LAYER 1 · Obsidian UI &amp; Lifecycle Shell（严格按需懒加载 · 0 innerHTML / 0 eval）</text>
+    <rect x="64" y="108" width="250" height="38" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="189" y="132" text-anchor="middle" font-size="12.5" font-weight="600" fill="#e2e8f0">src/main.ts · 生命周期协调器</text>
+    <rect x="330" y="108" width="260" height="38" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="460" y="132" text-anchor="middle" font-size="12.5" font-weight="600" fill="#e2e8f0">src/views/ · 6 大视图 + subNav</text>
+    <rect x="606" y="108" width="260" height="38" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="736" y="132" text-anchor="middle" font-size="12.5" font-weight="600" fill="#e2e8f0">src/modals/ · 13 个功能弹窗</text>
+    <rect x="882" y="108" width="254" height="38" rx="8" fill="#0f172a" stroke="#334155"/>
+    <text x="1009" y="132" text-anchor="middle" font-size="12.5" font-weight="600" fill="#e2e8f0">47 条命令 · 11 条 URI 路由</text>
+
+    <!-- Arrows L1 -> L2 -->
+    <line x1="300" y1="160" x2="300" y2="196" stroke="#818cf8" stroke-width="2" marker-end="url(#arrow-v)"/>
+    <line x1="600" y1="160" x2="600" y2="196" stroke="#818cf8" stroke-width="2" marker-end="url(#arrow-v)"/>
+    <line x1="900" y1="160" x2="900" y2="196" stroke="#818cf8" stroke-width="2" marker-end="url(#arrow-v)"/>
+
+    <!-- Layer 2: Execution Bridge & Automatic Fallback -->
+    <rect x="40" y="200" width="1120" height="94" rx="14" fill="#1e293b" stroke="#34d399" stroke-width="1.4"/>
+    <text x="64" y="228" font-size="14" font-weight="700" fill="#a7f3d0">LAYER 2 · 智能调度桥接层（GoBridge + WorkerBridge · 断路器保护 + 无缝自动回退）</text>
+
+    <rect x="64" y="242" width="340" height="38" rx="8" fill="#064e3b" stroke="#10b981"/>
+    <text x="234" y="266" text-anchor="middle" font-size="12.5" font-weight="700" fill="#d1fae5">① 原生多核守护进程 workbenchd (HTTP + SSE)</text>
+
+    <text x="421" y="266" text-anchor="middle" font-size="16" font-weight="700" fill="#94a3b8">→</text>
+
+    <rect x="438" y="242" width="330" height="38" rx="8" fill="#1e1b4b" stroke="#6366f1"/>
+    <text x="603" y="266" text-anchor="middle" font-size="12.5" font-weight="700" fill="#e0e7ff">② 浏览器/移动端 WASM (workbench.wasm)</text>
+
+    <text x="785" y="266" text-anchor="middle" font-size="16" font-weight="700" fill="#94a3b8">→</text>
+
+    <rect x="802" y="242" width="334" height="38" rx="8" fill="#0f172a" stroke="#475569"/>
+    <text x="969" y="266" text-anchor="middle" font-size="12.5" font-weight="700" fill="#cbd5e1">③ Web Worker / 纯 TS 服务（零依赖兜底）</text>
+
+    <!-- Arrows L2 -> L3 -->
+    <line x1="234" y1="294" x2="234" y2="330" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-g)"/>
+    <line x1="603" y1="294" x2="603" y2="330" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-g)"/>
+    <line x1="969" y1="294" x2="969" y2="330" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-g)"/>
+
+    <!-- Layer 3: Go Engine Core (29 packages) -->
+    <rect x="40" y="334" width="1120" height="136" rx="14" fill="#1e293b" stroke="#8b5cf6" stroke-width="1.4"/>
+    <text x="64" y="362" font-size="14" font-weight="700" fill="#ddd6fe">LAYER 3 · go-engine/ 全功能纯标准库 Go 内核（29 个内部包 · CGO_ENABLED=0 静态编译）</text>
+
+    <!-- 5 Core Domain Boxes -->
+    <rect x="64" y="378" width="204" height="74" rx="10" fill="#0f172a" stroke="#334155"/>
+    <text x="166" y="402" text-anchor="middle" font-size="13" font-weight="700" fill="#a7f3d0">检索与持久化</text>
+    <text x="166" y="422" text-anchor="middle" font-size="11.5" fill="#94a3b8">BM25 倒排 · RRF 融合</text>
+    <text x="166" y="439" text-anchor="middle" font-size="11.5" fill="#94a3b8">WAL 增量索引 · 压缩</text>
+
+    <rect x="281" y="378" width="204" height="74" rx="10" fill="#0f172a" stroke="#334155"/>
+    <text x="383" y="402" text-anchor="middle" font-size="13" font-weight="700" fill="#c7d2fe">查询与文本引擎</text>
+    <text x="383" y="422" text-anchor="middle" font-size="11.5" fill="#94a3b8">Dataview DQL 解析器</text>
+    <text x="383" y="439" text-anchor="middle" font-size="11.5" fill="#94a3b8">Linter · Templater</text>
+
+    <rect x="498" y="378" width="204" height="74" rx="10" fill="#0f172a" stroke="#334155"/>
+    <text x="600" y="402" text-anchor="middle" font-size="13" font-weight="700" fill="#fde68a">同步与安全加密</text>
+    <text x="600" y="422" text-anchor="middle" font-size="11.5" fill="#94a3b8">CRDT 增量补丁协议</text>
+    <text x="600" y="439" text-anchor="middle" font-size="11.5" fill="#94a3b8">AES-256-GCM 混淆加密</text>
+
+    <rect x="715" y="378" width="204" height="74" rx="10" fill="#0f172a" stroke="#334155"/>
+    <text x="817" y="402" text-anchor="middle" font-size="13" font-weight="700" fill="#f9a8d4">学术与生态集成</text>
+    <text x="817" y="422" text-anchor="middle" font-size="11.5" fill="#94a3b8">Zotero v3 · Quarto/Typst</text>
+    <text x="817" y="439" text-anchor="middle" font-size="11.5" fill="#94a3b8">飞书文档/Bitable/OKR</text>
+
+    <rect x="932" y="378" width="204" height="74" rx="10" fill="#0f172a" stroke="#334155"/>
+    <text x="1034" y="402" text-anchor="middle" font-size="13" font-weight="700" fill="#7dd3fc">并发与内存治理</text>
+    <text x="1034" y="422" text-anchor="middle" font-size="11.5" fill="#94a3b8">Worker Pool · LRU 缓存</text>
+    <text x="1034" y="439" text-anchor="middle" font-size="11.5" fill="#94a3b8">软内存上限 · Race Clean</text>
+  </g>
+</svg>

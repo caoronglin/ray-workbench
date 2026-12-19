@@ -10,8 +10,8 @@ import type { LazyRequireFn } from "./registry";
  *   3. 文件树右键菜单（file-menu）、编辑器右键菜单（editor-menu）与 obsidian://workbench URI 路由
  */
 export function registerProcessorsAndMenus(plugin: any, lazyRequire: LazyRequireFn): void {
-  // 1. CodeMirror 6 实时公式校验 + BibTeX 补全
-  if (plugin.isFeatureEnabled("academicTypeset")) {
+  // 1. CodeMirror 6 实时公式校验 + BibTeX 补全（始终注册门禁壳，支持在设置中热开关无需重启）
+  {
     const { createMathDiagnosticExtension, CiteKeySuggest } = lazyRequire(
       () => require("../services/editorExtensions"),
       "editorExtensions"
@@ -20,8 +20,8 @@ export function registerProcessorsAndMenus(plugin: any, lazyRequire: LazyRequire
     plugin.registerEditorSuggest(new CiteKeySuggest(plugin.app, () => plugin.isFeatureEnabled("academicTypeset")));
   }
 
-  // 2. 代码块执行与标准块增强（真正按需：首次渲染代码块时才加载 codeRunner 并同步信任列表）
-  if (plugin.isFeatureEnabled("codeRunner")) {
+  // 2. 代码块执行与标准块增强（始终注册轻量回调，首次触发时按需懒加载 codeRunner，支持热开关无需重启）
+  {
     let trustLoaded = false;
     const getCodeRunner = () => {
       const mod = lazyRequire(() => require("../services/codeRunner"), "codeRunner");
@@ -152,7 +152,7 @@ export function registerProcessorsAndMenus(plugin: any, lazyRequire: LazyRequire
           item
             .setTitle("闪念：将选中文本记入收件箱")
             .setIcon("zap")
-            .onClick(() => plugin.openQuickCapture())
+            .onClick(() => plugin.openQuickCapture(sel.trim()))
         );
       }
     })

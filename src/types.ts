@@ -140,6 +140,13 @@ export interface PluginSettings {
 
   pomodoroWorkMinutes: number;
   pomodoroBreakMinutes: number;
+  pomodoroLongBreakMinutes: number;
+  pomodoroLongBreakInterval: number;
+  pomodoroDailyGoal: number;
+  pomodoroAutoStartBreak: boolean;
+  pomodoroAutoStartWork: boolean;
+  pomodoroSoundEnabled: boolean;
+  pomodoroAmbientSound: "off" | "rain" | "brown" | "cafe";
   pomodoroStats: Record<string, { sessions: number; minutes: number }>;
 
   aiBaseUrl: string;
@@ -151,6 +158,7 @@ export interface PluginSettings {
   quizShuffleQuestions: boolean;
   quizShuffleOptions: boolean;
   quizWrongExportPath: string;
+  quizExportFolder: string;
   quizStore: Record<string, unknown>;
 
   [key: string]: unknown;

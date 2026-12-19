@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-label="Obsidian Workbench UI Preview Light">
+  <defs>
+    <linearGradient id="hero-card-l" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5"/>
+      <stop offset="55%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <filter id="win-shadow-l" x="-3%" y="-3%" width="106%" height="108%">
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <!-- Window Frame -->
+  <rect x="16" y="14" width="1168" height="592" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" filter="url(#win-shadow-l)"/>
+
+  <!-- Window Titlebar -->
+  <path d="M16 32 Q16 14 34 14 L1166 14 Q1184 14 1184 32 L1184 54 L16 54 Z" fill="#f1f5f9"/>
+  <line x1="16" y1="54" x2="1184" y2="54" stroke="#e2e8f0" stroke-width="1"/>
+  <circle cx="40" cy="34" r="6" fill="#ef4444"/>
+  <circle cx="60" cy="34" r="6" fill="#f59e0b"/>
+  <circle cx="80" cy="34" r="6" fill="#10b981"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif">
+    <text x="600" y="39" text-anchor="middle" font-size="13" font-weight="600" fill="#475569">Obsidian — 知识工作台 (v4.8.0 · Go Hybrid Engine Ready)</text>
+
+    <!-- Sub-Navigation Bar -->
+    <rect x="36" y="68" width="1128" height="44" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+    <rect x="44" y="74" width="96" height="32" rx="8" fill="#ede9fe"/>
+    <text x="92" y="95" text-anchor="middle" font-size="13" font-weight="700" fill="#6d28d9">工作台</text>
+    <text x="184" y="95" text-anchor="middle" font-size="13" font-weight="500" fill="#475569">Git 面板</text>
+    <text x="272" y="95" text-anchor="middle" font-size="13" font-weight="500" fill="#475569">SM-2 自测</text>
+    <text x="364" y="95" text-anchor="middle" font-size="13" font-weight="500" fill="#475569">语义检索</text>
+    <text x="454" y="95" text-anchor="middle" font-size="13" font-weight="500" fill="#475569">学术排版</text>
+    <text x="544" y="95" text-anchor="middle" font-size="13" font-weight="500" fill="#475569">飞书协同</text>
+
+    <!-- Engine pill on right of subnav -->
+    <rect x="962" y="76" width="190" height="28" rx="14" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
+    <circle cx="978" cy="90" r="4.5" fill="#10b981"/>
+    <text x="1062" y="94" text-anchor="middle" font-size="12" font-weight="600" fill="#047857">workbenchd · 1.2ms</text>
+
+    <!-- Hero Banner Card -->
+    <rect x="36" y="128" width="760" height="148" rx="16" fill="url(#hero-card-l)"/>
+    <text x="64" y="168" font-size="24" font-weight="800" fill="#ffffff">早安，开始今天的知识构建</text>
+    <text x="64" y="196" font-size="14" fill="#e0e7ff">「博学之，审问之，慎思之，明辨之，笃行之。」 · 晴 22°C</text>
+    <!-- Hero Action Buttons -->
+    <rect x="64" y="218" width="112" height="34" rx="9" fill="#ffffff"/>
+    <text x="120" y="240" text-anchor="middle" font-size="13" font-weight="700" fill="#4f46e5">+ 快速闪念</text>
+    <rect x="188" y="218" width="112" height="34" rx="9" fill="#ffffff" fill-opacity="0.18" stroke="#ffffff" stroke-opacity="0.35"/>
+    <text x="244" y="240" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">今日日记</text>
+    <rect x="312" y="218" width="118" height="34" rx="9" fill="#ffffff" fill-opacity="0.18" stroke="#ffffff" stroke-opacity="0.35"/>
+    <text x="371" y="240" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">沉浸番茄钟</text>
+    <rect x="442" y="218" width="136" height="34" rx="9" fill="#ffffff" fill-opacity="0.18" stroke="#ffffff" stroke-opacity="0.35"/>
+    <text x="510" y="240" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">导出 HTML 题库</text>
+
+    <!-- Right Column: Insight Mirror (洞察镜) -->
+    <rect x="812" y="128" width="352" height="256" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+    <text x="836" y="160" font-size="15.5" font-weight="700" fill="#0f172a">洞察镜 · Vault Insights</text>
+    <rect x="1078" y="142" width="66" height="22" rx="11" fill="#ede9fe"/>
+    <text x="1111" y="157" text-anchor="middle" font-size="11" font-weight="700" fill="#6d28d9">v4.8 NEW</text>
+
+    <!-- 2x2 Insight Metric Tiles -->
+    <rect x="836" y="176" width="146" height="68" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+    <text x="850" y="198" font-size="12" fill="#64748b">全库笔记总量</text>
+    <text x="850" y="228" font-size="24" font-weight="800" fill="#0f172a">1,482</text>
+
+    <rect x="996" y="176" width="146" height="68" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+    <text x="1010" y="198" font-size="12" fill="#64748b">本周新增字数</text>
+    <text x="1010" y="228" font-size="24" font-weight="800" fill="#4f46e5">18.4k</text>
+
+    <rect x="836" y="256" width="146" height="68" rx="10" fill="#fffbeb" stroke="#fde68a"/>
+    <text x="850" y="278" font-size="12" fill="#92400e">沉睡笔记 (&gt;30天)</text>
+    <text x="850" y="308" font-size="24" font-weight="800" fill="#b45309">14 篇</text>
+
+    <rect x="996" y="256" width="146" height="68" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+    <text x="1010" y="278" font-size="12" fill="#065f46">待复习 SM-2 卡片</text>
+    <text x="1010" y="308" font-size="24" font-weight="800" fill="#047857">27 张</text>
+
+    <text x="836" y="356" font-size="12" fill="#64748b">点击任意遗忘笔记可直接回顾或加入复习队列</text>
+
+    <!-- Bottom Left: 52-Week Writing Heatmap -->
+    <rect x="36" y="292" width="760" height="148" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+    <text x="60" y="324" font-size="15" font-weight="700" fill="#0f172a">52 周写作热力图 · Writing Activity</text>
+    <text x="772" y="324" text-anchor="end" font-size="12" fill="#64748b">连续写作 19 天 · 过去一年 412 次提交</text>
+
+    <!-- Heatmap cells -->
+    <g transform="translate(60, 342)">
+      <!-- Row 1 -->
+      <rect x="0" y="0" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="19" y="0" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="38" y="0" width="14" height="14" rx="3" fill="#4ade80"/><rect x="57" y="0" width="14" height="14" rx="3" fill="#16a34a"/><rect x="76" y="0" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="95" y="0" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="114" y="0" width="14" height="14" rx="3" fill="#86efac"/><rect x="133" y="0" width="14" height="14" rx="3" fill="#22c55e"/><rect x="152" y="0" width="14" height="14" rx="3" fill="#15803d"/><rect x="171" y="0" width="14" height="14" rx="3" fill="#4ade80"/><rect x="190" y="0" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="209" y="0" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="228" y="0" width="14" height="14" rx="3" fill="#86efac"/><rect x="247" y="0" width="14" height="14" rx="3" fill="#22c55e"/><rect x="266" y="0" width="14" height="14" rx="3" fill="#4ade80"/><rect x="285" y="0" width="14" height="14" rx="3" fill="#16a34a"/><rect x="304" y="0" width="14" height="14" rx="3" fill="#15803d"/><rect x="323" y="0" width="14" height="14" rx="3" fill="#4ade80"/><rect x="342" y="0" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="361" y="0" width="14" height="14" rx="3" fill="#22c55e"/><rect x="380" y="0" width="14" height="14" rx="3" fill="#86efac"/><rect x="399" y="0" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="418" y="0" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="437" y="0" width="14" height="14" rx="3" fill="#4ade80"/><rect x="456" y="0" width="14" height="14" rx="3" fill="#16a34a"/><rect x="475" y="0" width="14" height="14" rx="3" fill="#22c55e"/><rect x="494" y="0" width="14" height="14" rx="3" fill="#86efac"/><rect x="513" y="0" width="14" height="14" rx="3" fill="#4ade80"/><rect x="532" y="0" width="14" height="14" rx="3" fill="#15803d"/><rect x="551" y="0" width="14" height="14" rx="3" fill="#22c55e"/><rect x="570" y="0" width="14" height="14" rx="3" fill="#4ade80"/><rect x="589" y="0" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="608" y="0" width="14" height="14" rx="3" fill="#22c55e"/><rect x="627" y="0" width="14" height="14" rx="3" fill="#16a34a"/><rect x="646" y="0" width="14" height="14" rx="3" fill="#15803d"/><rect x="665" y="0" width="14" height="14" rx="3" fill="#4ade80"/><rect x="684" y="0" width="14" height="14" rx="3" fill="#22c55e"/>
+      <!-- Row 2 -->
+      <rect x="0" y="19" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="19" y="19" width="14" height="14" rx="3" fill="#4ade80"/><rect x="38" y="19" width="14" height="14" rx="3" fill="#22c55e"/><rect x="57" y="19" width="14" height="14" rx="3" fill="#86efac"/><rect x="76" y="19" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="95" y="19" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="114" y="19" width="14" height="14" rx="3" fill="#16a34a"/><rect x="133" y="19" width="14" height="14" rx="3" fill="#4ade80"/><rect x="152" y="19" width="14" height="14" rx="3" fill="#22c55e"/><rect x="171" y="19" width="14" height="14" rx="3" fill="#15803d"/><rect x="190" y="19" width="14" height="14" rx="3" fill="#86efac"/><rect x="209" y="19" width="14" height="14" rx="3" fill="#4ade80"/><rect x="228" y="19" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="247" y="19" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="266" y="19" width="14" height="14" rx="3" fill="#22c55e"/><rect x="285" y="19" width="14" height="14" rx="3" fill="#4ade80"/><rect x="304" y="19" width="14" height="14" rx="3" fill="#86efac"/><rect x="323" y="19" width="14" height="14" rx="3" fill="#16a34a"/><rect x="342" y="19" width="14" height="14" rx="3" fill="#15803d"/><rect x="361" y="19" width="14" height="14" rx="3" fill="#4ade80"/><rect x="380" y="19" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="399" y="19" width="14" height="14" rx="3" fill="#4ade80"/><rect x="418" y="19" width="14" height="14" rx="3" fill="#22c55e"/><rect x="437" y="19" width="14" height="14" rx="3" fill="#16a34a"/><rect x="456" y="19" width="14" height="14" rx="3" fill="#86efac"/><rect x="475" y="19" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="494" y="19" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="513" y="19" width="14" height="14" rx="3" fill="#22c55e"/><rect x="532" y="19" width="14" height="14" rx="3" fill="#4ade80"/><rect x="551" y="19" width="14" height="14" rx="3" fill="#16a34a"/><rect x="570" y="19" width="14" height="14" rx="3" fill="#15803d"/><rect x="589" y="19" width="14" height="14" rx="3" fill="#86efac"/><rect x="608" y="19" width="14" height="14" rx="3" fill="#4ade80"/><rect x="627" y="19" width="14" height="14" rx="3" fill="#22c55e"/><rect x="646" y="19" width="14" height="14" rx="3" fill="#4ade80"/><rect x="665" y="19" width="14" height="14" rx="3" fill="#16a34a"/><rect x="684" y="19" width="14" height="14" rx="3" fill="#15803d"/>
+      <!-- Row 3 -->
+      <rect x="0" y="38" width="14" height="14" rx="3" fill="#86efac"/><rect x="19" y="38" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="38" y="38" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="57" y="38" width="14" height="14" rx="3" fill="#22c55e"/><rect x="76" y="38" width="14" height="14" rx="3" fill="#16a34a"/><rect x="95" y="38" width="14" height="14" rx="3" fill="#4ade80"/><rect x="114" y="38" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="133" y="38" width="14" height="14" rx="3" fill="#15803d"/><rect x="152" y="38" width="14" height="14" rx="3" fill="#4ade80"/><rect x="171" y="38" width="14" height="14" rx="3" fill="#22c55e"/><rect x="190" y="38" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="209" y="38" width="14" height="14" rx="3" fill="#86efac"/><rect x="228" y="38" width="14" height="14" rx="3" fill="#16a34a"/><rect x="247" y="38" width="14" height="14" rx="3" fill="#4ade80"/><rect x="266" y="38" width="14" height="14" rx="3" fill="#15803d"/><rect x="285" y="38" width="14" height="14" rx="3" fill="#22c55e"/><rect x="304" y="38" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="323" y="38" width="14" height="14" rx="3" fill="#4ade80"/><rect x="342" y="38" width="14" height="14" rx="3" fill="#22c55e"/><rect x="361" y="38" width="14" height="14" rx="3" fill="#16a34a"/><rect x="380" y="38" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="399" y="38" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="418" y="38" width="14" height="14" rx="3" fill="#86efac"/><rect x="437" y="38" width="14" height="14" rx="3" fill="#22c55e"/><rect x="456" y="38" width="14" height="14" rx="3" fill="#15803d"/><rect x="475" y="38" width="14" height="14" rx="3" fill="#4ade80"/><rect x="494" y="38" width="14" height="14" rx="3" fill="#22c55e"/><rect x="513" y="38" width="14" height="14" rx="3" fill="#16a34a"/><rect x="532" y="38" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="551" y="38" width="14" height="14" rx="3" fill="#4ade80"/><rect x="570" y="38" width="14" height="14" rx="3" fill="#22c55e"/><rect x="589" y="38" width="14" height="14" rx="3" fill="#15803d"/><rect x="608" y="38" width="14" height="14" rx="3" fill="#86efac"/><rect x="627" y="38" width="14" height="14" rx="3" fill="#4ade80"/><rect x="646" y="38" width="14" height="14" rx="3" fill="#22c55e"/><rect x="665" y="38" width="14" height="14" rx="3" fill="#16a34a"/><rect x="684" y="38" width="14" height="14" rx="3" fill="#4ade80"/>
+      <!-- Row 4 -->
+      <rect x="0" y="57" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="19" y="57" width="14" height="14" rx="3" fill="#86efac"/><rect x="38" y="57" width="14" height="14" rx="3" fill="#16a34a"/><rect x="57" y="57" width="14" height="14" rx="3" fill="#4ade80"/><rect x="76" y="57" width="14" height="14" rx="3" fill="#22c55e"/><rect x="95" y="57" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="114" y="57" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="133" y="57" width="14" height="14" rx="3" fill="#4ade80"/><rect x="152" y="57" width="14" height="14" rx="3" fill="#16a34a"/><rect x="171" y="57" width="14" height="14" rx="3" fill="#86efac"/><rect x="190" y="57" width="14" height="14" rx="3" fill="#22c55e"/><rect x="209" y="57" width="14" height="14" rx="3" fill="#15803d"/><rect x="228" y="57" width="14" height="14" rx="3" fill="#4ade80"/><rect x="247" y="57" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="266" y="57" width="14" height="14" rx="3" fill="#22c55e"/><rect x="285" y="57" width="14" height="14" rx="3" fill="#86efac"/><rect x="304" y="57" width="14" height="14" rx="3" fill="#e2e8f0"/><rect x="323" y="57" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="342" y="57" width="14" height="14" rx="3" fill="#4ade80"/><rect x="361" y="57" width="14" height="14" rx="3" fill="#15803d"/><rect x="380" y="57" width="14" height="14" rx="3" fill="#22c55e"/><rect x="399" y="57" width="14" height="14" rx="3" fill="#4ade80"/><rect x="418" y="57" width="14" height="14" rx="3" fill="#16a34a"/><rect x="437" y="57" width="14" height="14" rx="3" fill="#86efac"/><rect x="456" y="57" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="475" y="57" width="14" height="14" rx="3" fill="#22c55e"/><rect x="494" y="57" width="14" height="14" rx="3" fill="#15803d"/><rect x="513" y="57" width="14" height="14" rx="3" fill="#4ade80"/><rect x="532" y="57" width="14" height="14" rx="3" fill="#22c55e"/><rect x="551" y="57" width="14" height="14" rx="3" fill="#86efac"/><rect x="570" y="57" width="14" height="14" rx="3" fill="#16a34a"/><rect x="589" y="57" width="14" height="14" rx="3" fill="#4ade80"/><rect x="608" y="57" width="14" height="14" rx="3" fill="#bbf7d0"/><rect x="627" y="57" width="14" height="14" rx="3" fill="#15803d"/><rect x="646" y="57" width="14" height="14" rx="3" fill="#22c55e"/><rect x="665" y="57" width="14" height="14" rx="3" fill="#16a34a"/><rect x="684" y="57" width="14" height="14" rx="3" fill="#15803d"/>
+    </g>
+
+    <!-- Bottom Row: 3 Feature Preview Cards -->
+    <rect x="36" y="456" width="372" height="130" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+    <text x="58" y="486" font-size="14.5" font-weight="700" fill="#0f172a">Hybrid RAG + 溯源问答</text>
+    <rect x="58" y="500" width="328" height="32" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="72" y="520" font-size="12.5" fill="#475569">"transformer" path:papers/ -draft</text>
+    <text x="58" y="554" font-size="12" fill="#4f46e5">BM25 倒排 + 向量 RRF 融合 · 可点击 [[笔记#标题]] 溯源</text>
+    <text x="58" y="573" font-size="11.5" fill="#64748b">Go WAL 增量持久化 · Web Worker 零卡顿检索</text>
+
+    <rect x="424" y="456" width="372" height="130" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+    <text x="446" y="486" font-size="14.5" font-weight="700" fill="#0f172a">学术出版 · Quarto / Typst / ZotFlow</text>
+    <rect x="446" y="500" width="96" height="24" rx="6" fill="#eef2ff"/><text x="494" y="516" text-anchor="middle" font-size="11.5" font-weight="600" fill="#4338ca">Quarto PDF</text>
+    <rect x="550" y="500" width="102" height="24" rx="6" fill="#ecfdf5"/><text x="601" y="516" text-anchor="middle" font-size="11.5" font-weight="600" fill="#047857">Typst 预览</text>
+    <rect x="660" y="500" width="114" height="24" rx="6" fill="#fef3c7"/><text x="717" y="516" text-anchor="middle" font-size="11.5" font-weight="600" fill="#b45309">Zotero API v3</text>
+    <text x="446" y="550" font-size="12" fill="#475569">支持 IEEE/学术模板 · CM6 公式校验 · @citekey 自动补全</text>
+    <text x="446" y="571" font-size="11.5" fill="#64748b">安全代码块 run-js/python/sh/r · preview-html 零权限沙箱</text>
+
+    <rect x="812" y="400" width="352" height="186" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+    <text x="836" y="432" font-size="14.5" font-weight="700" fill="#0f172a">飞书协同 &amp; 加密隐私区</text>
+    <text x="836" y="460" font-size="12.5" fill="#334155">• 云文档双向同步 / Bitable 转 Markdown</text>
+    <text x="836" y="486" font-size="12.5" fill="#334155">• Task v2 幂等同步 &amp; OKR 进度卡片推送</text>
+    <text x="836" y="512" font-size="12.5" fill="#334155">• AES-256-GCM 笔记内容混淆加密</text>
+    <text x="836" y="538" font-size="12.5" fill="#334155">• CRDT 跨端增量补丁 &amp; Git 冲突可视化</text>
+    <rect x="836" y="552" width="132" height="22" rx="6" fill="#f1f5f9"/>
+    <text x="902" y="567" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">47 条命令 · 11 URI</text>
+  </g>
+</svg>

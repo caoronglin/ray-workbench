@@ -88,13 +88,19 @@ func main() {
 func startHTTPServer(addr, vaultDir, token string) {
 	bus := protocol.NewEventBus()
 	syncEng := syncproto.NewEngine()
-	walStore, _ := indexstore.Open(filepath.Join(vaultDir, ".obsidian", "plugins", "obsidian-workbench", "index.wal"))
+	walPath := filepath.Join(vaultDir, ".obsidian", "plugins", "obsidian-workbench", "index.wal")
+	walStore, walErr := indexstore.Open(walPath)
+	if walErr != nil {
+		log.Printf("[workbenchd] warn: failed to open WAL %s: %v", walPath, walErr)
+	} else {
+		defer func() { _ = walStore.Close() }()
+	}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		protocol.WriteOK(w, r.Header.Get("X-Request-Id"), start, map[string]any{
-			"version": "4.4.0-go-daemon",
+			"version": "4.8.0-go-daemon",
 			"vault":   vaultDir,
 			"mem":     runtimekit.MemStatsSnapshot(),
 		})
@@ -250,7 +256,27 @@ func startHTTPServer(addr, vaultDir, token string) {
 		protocol.WriteOK(w, r.Header.Get("X-Request-Id"), start, syncEng.PullSince(since))
 	})
 
-	// WAL 增量持久化索引端点（/api/index/put & /api/index/compact）
+	// WAL 增量持久化索引端点（/api/index/put、/api/index/batch & /api/index/compact）
+	mux.HandleFunc("/api/index/batch", func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		if walStore == nil {
+			protocol.WriteError(w, r.Header.Get("X-Request-Id"), start, http.StatusServiceUnavailable, "WAL_UNAVAILABLE", "WAL store not initialized")
+			return
+		}
+		var req struct {
+			Records []indexstore.DocRecord `json:"records"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			protocol.WriteError(w, r.Header.Get("X-Request-Id"), start, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+			return
+		}
+		if err := walStore.PutBatch(req.Records); err != nil {
+			protocol.WriteError(w, r.Header.Get("X-Request-Id"), start, http.StatusInternalServerError, "WAL_WRITE_ERROR", err.Error())
+			return
+		}
+		active, rows := walStore.Count()
+		protocol.WriteOK(w, r.Header.Get("X-Request-Id"), start, map[string]int{"active": active, "walRows": rows})
+	})
 	mux.HandleFunc("/api/index/put", func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		if walStore == nil {

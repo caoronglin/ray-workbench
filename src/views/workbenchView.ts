@@ -3,7 +3,7 @@
 import { ItemView, Notice, normalizePath, setIcon, type TFile } from "obsidian";
 import { VIEW_TYPE_WORKBENCH } from "../constants";
 import { formatDate, getGreeting } from "../utils";
-import { collectWorkbenchData, toggleTaskInFile } from "../services/vaultStats";
+import { collectWorkbenchData, toggleTaskInFile, computeVaultInsights } from "../services/vaultStats";
 import { listDailies, computeStreak, openDaily } from "../services/dailyService";
 import { listProjects } from "../services/projectService";
 import { buildHeatmap } from "../services/heatmapService";
@@ -492,40 +492,25 @@ class WorkbenchView extends ItemView {
     // ── 热力 ──
     this.renderHeatmap(root, heat);
 
-    // ── 番茄条（视图内每秒刷新：状态栏刷新不到这里，此前一直是静止的 25:00）──
+    // ── 番茄条（视图内每秒刷新：动态同步阶段、专注任务、目标进度与按钮）──
     if (this.plugin.isFeatureEnabled("pomodoro") && this.plugin.pomodoro) {
       const pomo = this.plugin.pomodoro;
-      const stats = pomo.getTodayStats();
       const bar = root.createDiv({ cls: "owb-pomo-bar" });
       const left = bar.createDiv({ cls: "owb-pomo-info" });
-      const phaseLabel = pomo.phase === "work" ? "专注中" : pomo.phase === "break" ? "休息中" : "准备专注";
       const clockEl = left.createSpan({ cls: "owb-pomo-clock", text: pomo.formatRemaining() });
       const pMeta = left.createSpan({ cls: "owb-muted owb-meta-row" });
-      pMeta.createSpan({ text: phaseLabel });
-      pMeta.createSpan({ text: `今日 ${stats.sessions} 个` });
-      pMeta.createSpan({ text: `${stats.minutes} 分钟` });
+      const phaseSpan = pMeta.createSpan({ text: pomo.getPhaseLabel() });
+      const goalSpan = pMeta.createSpan();
+      const taskSpan = pMeta.createSpan({ cls: "owb-pomo-task-pill" });
       const progress = left.createDiv({ cls: "owb-pomo-progress" });
       const fill = progress.createDiv({ cls: "owb-pomo-progress-fill" });
 
-      const totalSecs = () => {
-        const mins = pomo.phase === "break"
-          ? Number(this.plugin.settings.pomodoroBreakMinutes) || 5
-          : Number(this.plugin.settings.pomodoroWorkMinutes) || 25;
-        return Math.max(1, mins * 60);
-      };
-      const paint = () => {
-        clockEl.setText(pomo.formatRemaining());
-        const pct = pomo.phase === "idle" ? 0 : Math.round((1 - pomo.remainingSeconds / totalSecs()) * 100);
-        fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
-        fill.classList.toggle("owb-pomo-progress-idle", pomo.phase === "idle");
-      };
-      paint();
-      this._pomoTimer = window.setInterval(paint, 1000);
       const right = bar.createDiv({ cls: "owb-pomo-actions" });
-      right.createEl("button", {
+      const mainBtn = right.createEl("button", {
         cls: pomo.phase === "work" && pomo.running ? "" : "mod-cta",
         text: pomo.phase === "idle" ? "开始专注" : pomo.running ? "暂停" : "继续"
-      }).addEventListener("click", () => {
+      });
+      mainBtn.addEventListener("click", () => {
         const wasIdle = pomo.phase === "idle";
         pomo.togglePause();
         this.plugin.updatePomodoroStatusBar();
@@ -533,11 +518,23 @@ class WorkbenchView extends ItemView {
         // 从静止开始的一次点击，直接进全屏沉浸倒计时
         if (wasIdle) this.plugin.openPomodoroFullscreen();
       });
+      const extendBtn = right.createEl("button", { text: "+5m", attr: { title: "当前阶段延时 5 分钟" } });
+      extendBtn.addEventListener("click", () => {
+        if (pomo.extendMinutes(5)) {
+          this.plugin.updatePomodoroStatusBar();
+          paint();
+        }
+      });
       right.createEl("button", { text: "全屏" }).addEventListener("click", () =>
         this.plugin.openPomodoroFullscreen()
       );
       right.createEl("button", { text: "短休" }).addEventListener("click", () => {
-        pomo.startBreak();
+        pomo.startBreak(false);
+        this.plugin.updatePomodoroStatusBar();
+        this.render();
+      });
+      right.createEl("button", { text: "长休" }).addEventListener("click", () => {
+        pomo.startLongBreak();
         this.plugin.updatePomodoroStatusBar();
         this.render();
       });
@@ -546,6 +543,28 @@ class WorkbenchView extends ItemView {
         this.plugin.updatePomodoroStatusBar();
         this.render();
       });
+
+      const paint = () => {
+        const cycle = pomo.getCycleInfo();
+        clockEl.setText(pomo.formatRemaining());
+        phaseSpan.setText(pomo.getPhaseLabel());
+        goalSpan.setText(`今日 ${cycle.todaySessions}/${cycle.dailyGoal} 🍅 · ${cycle.todayMinutes} 分钟`);
+        if (pomo.currentTask) {
+          taskSpan.setText(`🎯 ${pomo.currentTask}`);
+          taskSpan.style.display = "";
+        } else {
+          taskSpan.setText("");
+          taskSpan.style.display = "none";
+        }
+        const pct = Math.round(pomo.getProgress() * 100);
+        fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+        fill.classList.toggle("owb-pomo-progress-idle", pomo.phase === "idle");
+        fill.classList.toggle("owb-pomo-progress-break", pomo.phase === "break" || pomo.phase === "longBreak");
+        mainBtn.setText(pomo.phase === "idle" ? "开始专注" : pomo.running ? "暂停" : "继续");
+        extendBtn.disabled = pomo.phase === "idle";
+      };
+      paint();
+      this._pomoTimer = window.setInterval(paint, 1000);
     }
 
     // ── 主区 ──
@@ -652,6 +671,49 @@ class WorkbenchView extends ItemView {
           this.app.workspace.getLeaf(false).openFile(item.file)
         );
         li.createSpan({ cls: "owb-muted", text: ` · ${item.daysAgo} 天` });
+      }
+    }
+
+    // 洞察镜（整合自 obsidian-workbench-setup）：近期热点、注意力分布与行动建议
+    const insights = computeVaultInsights(
+      this.app.vault.getMarkdownFiles().map((f) => ({ path: f.path, mtime: f.stat.mtime, basename: f.basename })),
+      { recentDays: 7, staleDays: this.plugin.settings.forgottenDays || 30, limit: 5 }
+    );
+    const insightCard = leftCol.createDiv({ cls: "owb-card owb-insight-card" });
+    const insightHead = insightCard.createDiv({ cls: "owb-card-title-row" });
+    const insightTitle = insightHead.createDiv({ cls: "owb-card-title owb-inline-icon" });
+    setIcon(insightTitle, "radar");
+    insightTitle.createSpan({ text: "洞察镜" });
+    insightHead.createSpan({ cls: "owb-muted", text: `${insights.totalNotes} 篇笔记` });
+
+    const insightStats = insightCard.createDiv({ cls: "owb-insight-stats" });
+    const mkPill = (label: string, val: string) => {
+      const pill = insightStats.createDiv({ cls: "owb-insight-pill" });
+      pill.createSpan({ cls: "owb-muted", text: label });
+      pill.createSpan({ cls: "owb-insight-pill-val", text: val });
+    };
+    mkPill("近 7 日活跃", `${insights.recentHot.length}`);
+    mkPill("沉睡待顾", `${insights.forgotten.length}`);
+    if (insights.attentionByFolder.length) {
+      mkPill("焦点目录", `${insights.attentionByFolder[0].folder} (${insights.attentionByFolder[0].pct}%)`);
+    }
+
+    if (insights.attentionByFolder.length) {
+      const bars = insightCard.createDiv({ cls: "owb-insight-bars" });
+      for (const row of insights.attentionByFolder.slice(0, 4)) {
+        const line = bars.createDiv({ cls: "owb-insight-bar-row" });
+        line.createSpan({ cls: "owb-insight-bar-label", text: row.folder });
+        const track = line.createDiv({ cls: "owb-insight-bar-track" });
+        const fill = track.createDiv({ cls: "owb-insight-bar-fill" });
+        fill.style.width = `${Math.max(4, Math.min(100, row.pct))}%`;
+        line.createSpan({ cls: "owb-muted owb-insight-bar-pct", text: `${row.pct}%` });
+      }
+    }
+
+    if (insights.suggestions.length) {
+      const tips = insightCard.createEl("ul", { cls: "owb-list owb-insight-tips" });
+      for (const tip of insights.suggestions) {
+        tips.createEl("li", { text: tip });
       }
     }
 

@@ -1,0 +1,16 @@
+/* 舒适阅读行宽（排除工作台与 .knowledge-home 嵌入块，防止首页被压成窄栏） */
+.markdown-preview-view:not(.knowledge-home),
+.markdown-source-view.mod-cm6 .cm-content {
+  max-width: 900px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.knowledge-home .markdown-embed .markdown-preview-view,
+.owb-view .markdown-embed .markdown-preview-view,
+.owb-subview .markdown-embed .markdown-preview-view {
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding: 0 !important;
+}

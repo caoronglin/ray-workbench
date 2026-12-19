@@ -1780,3 +1780,32 @@ test("v4.7 CommandPalette covers every feature (except internal decision / gitAd
   const unknown = [...new Set(calls)].filter((c) => !declared.has(c) && c !== "isFeatureEnabled");
   assert.deepEqual(unknown, [], `palette 调用了 main.ts 不存在的方法: ${unknown.join(", ")}`);
 });
+
+test("v4.8 renderStandaloneQuizHtml uses real QuizQuestion shape (stem/options/ansList/back)", () => {
+  const { parseMarkdownQuiz, renderStandaloneQuizHtml } = require(path.join(rootDir, "src/services/quizEngine.ts"));
+  const md = [
+    "## GSE 编号对应什么？",
+    "- [ ] A. 单个样本",
+    "- [x] B. 一组样本的完整实验",
+    "> 解析：Series 是完整实验",
+    "",
+    "## 多选：哪些是工具？",
+    "- [x] A. STARsolo",
+    "- [x] B. Cell Ranger",
+    "- [ ] C. Scanpy",
+    "",
+    "## 闪卡：中心法则",
+    "> 答案：DNA→RNA→蛋白质"
+  ].join("\n");
+  const parsed = parseMarkdownQuiz(md, "quiz");
+  assert.equal(parsed.questions.length, 3);
+  const html = renderStandaloneQuizHtml(parsed.questions, { title: "t", description: "d" });
+  assert.match(html, /GSE 编号对应什么/);
+  assert.match(html, /"key":"A"/);
+  assert.match(html, /"answers":\["B"\]/);
+  assert.match(html, /"answers":\["A","B"\]/);
+  // 闪卡：背面内容成为可点选项
+  assert.match(html, /DNA→RNA→蛋白质/);
+  // 构建完成且包含 doc
+  assert.match(html, /<!DOCTYPE html>/);
+});

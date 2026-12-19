@@ -61,6 +61,27 @@ export function registerAllCommands(plugin: any, lazyRequire: LazyRequireFn): vo
     { id: "daily-today", name: "日记：打开今日日记", feature: "dailyJournal", run: () => plugin.openDailyNote(0) },
     { id: "daily-yesterday", name: "日记：打开昨日日记", feature: "dailyJournal", run: () => plugin.openDailyNote(-1) },
     { id: "pomodoro-fullscreen", name: "番茄钟：全屏沉浸倒计时", feature: "pomodoro", run: () => plugin.openPomodoroFullscreen() },
+    {
+      id: "pomodoro-long-break",
+      name: "番茄钟：开始长休",
+      feature: "pomodoro",
+      run: () => {
+        plugin.pomodoro.startLongBreak();
+        plugin.updatePomodoroStatusBar();
+        plugin.refreshWorkbenchViews();
+      }
+    },
+    {
+      id: "pomodoro-extend-5m",
+      name: "番茄钟：当前阶段延时 5 分钟",
+      feature: "pomodoro",
+      run: () => {
+        if (plugin.pomodoro.extendMinutes(5)) {
+          plugin.updatePomodoroStatusBar();
+          plugin.refreshWorkbenchViews();
+        }
+      }
+    },
     { id: "open-task-center", name: "任务中心：查看全库待办", feature: "tasks", run: () => plugin.openTaskCenter() },
     { id: "create-project", name: "项目：新建项目（模板化）", feature: "projects", run: () => plugin.createProjectInteractive() },
     {
@@ -94,7 +115,7 @@ export function registerAllCommands(plugin: any, lazyRequire: LazyRequireFn): vo
           .filter(([, v]) => Boolean(v))
           .map(([k]) => k);
         const report = formatDebugReport({
-          version: plugin.manifest?.version || "4.5.0",
+          version: plugin.manifest?.version || "4.8.0",
           activeFeatures,
           cacheStats: { dataview: getDataviewCacheStats() }
         });
